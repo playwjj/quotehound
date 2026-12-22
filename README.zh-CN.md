@@ -5,7 +5,7 @@
 
 [English](README.md) · [策划案](docs/plan.md) · [架构](docs/architecture.md)
 
-> 状态：策划阶段 / pre-alpha。策划案与架构文档已就位，代码尚未开始。
+> 状态：pre-alpha。脚手架已就位（API、前台、后台、Docker、CI/发版 workflow），业务功能开发中。
 
 ## 为什么做
 
