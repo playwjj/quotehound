@@ -64,6 +64,17 @@ that does the whole loop:
 - Inventory deduction, shipping/logistics, credit approval (Net 30)
 - Tax calculation and accounting/GL (tax is a field, not a computation)
 
+## How it compares
+
+| | Marketplace (Alibaba etc.) | WordPress + plugins | QuoteHound |
+|---|---|---|---|
+| Who owns customers & data | The platform | You | You |
+| Quotation workflow | Platform messaging | Form plugins, manual | Built-in state machine |
+| Tier / quantity pricing | Limited | Plugin-dependent | Built-in |
+| PI / invoice / payment tracking | No | No | Built-in |
+| Cost | Annual membership + ads | Hosting + plugin fees | Your server only |
+| Page speed | Platform-controlled | Often slow | SSR, image pipeline |
+
 ## Tech stack
 
 - **Node.js + TypeScript**, NestJS API, Kysely query builder
