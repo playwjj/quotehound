@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.png" alt="QuoteHound logo" width="160"></p>
+
 # QuoteHound
 
 企业自托管 B2B 平台：商品目录、询价篮、报价单、形式发票与支付状态跟踪——
