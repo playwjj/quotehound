@@ -9,7 +9,7 @@
 | 查询 | Kysely | 类型安全 SQL，无 ORM 黑盒，迁移可控 |
 | 数据库 | MariaDB（MySQL 兼容） | Hound 家族统一；单机部署轻，JSON 字段够用 |
 | 后台 | Vue 3 + Element Plus | 与 CatalogHound/ChatHound 后台一致 |
-| 前台 | Vue 3 SSR（Nuxt 或 Vite SSR，预研定） | SEO 是 B2B 展示站的命门，必须服务端渲染 |
+| 前台 | Nuxt（Vue 3 SSR） | SEO 是 B2B 展示站命门；路由/i18n/图片/sitemap 现成模块，避免 Vite SSR 自研轮子 |
 | 部署 | 单 Docker 镜像 + compose（app + MariaDB） | 自托管开箱即用，与其他 Hound 一致 |
 | 邮件 | Resend API / SMTP 二选一 | 询价/报价/付款提醒通知 |
 | 图片 | 本地存储起步，S3/R2 可选；sharp 做 WebP/多尺寸 | 图片管线是展示站性能关键 |
@@ -46,8 +46,21 @@
 - 税是字段与口径（出口零税率/国内税率预设、含税切换），不是计算引擎
 - CatalogHound 同步为可选：无 CatalogHound 时内置商品管理可独立运行
 
+## 前台选型结论（2026-12-22）
+
+**Nuxt（Vue 3 SSR）做前台，Vue 3 + Element Plus SPA 做后台，NestJS 只做 API。**
+
+- 备选 Astro：目录/内容页性能极佳，但询价篮、客户中心、报价查看都是重交互，
+  islands 拼凑不如全 Vue 一致；团队已有 Nuxt 经验（story-engine-web）。
+- 备选 Vite SSR 自研：最轻，但路由、i18n、SEO meta、sitemap 全要自己拼，
+  省的体积不值维护成本。
+- Nuxt 现成件：@nuxtjs/i18n（多语言+hreflang）、@nuxt/image（WebP/多尺寸）、
+  sitemap/robots 模块、useSeoMeta。
+- 部署形态：单镜像内双进程（NestJS API + Nuxt SSR，supervisor 拉起），
+  或 compose 双容器；对外仍是"一个 compose 起全站"。
+- 前台不直连数据库，一律走 NestJS API，与后台共用 packages/shared 类型。
+
 ## 待预研
 
-1. 前台 SSR 方案：Nuxt（全家桶）vs Vite SSR（轻）——看与 NestJS API 的整合成本
-2. PDF 生成：服务端 headless 渲染 vs 模板库（报价单/PI/发票版式）
-3. CatalogHound 同步协议：复用其对外 API 与授权模型
+1. PDF 生成：服务端 headless 渲染 vs 模板库（报价单/PI/发票版式）
+2. CatalogHound 同步协议：复用其对外 API 与授权模型
