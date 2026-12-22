@@ -12,7 +12,7 @@ import { startAiStub } from './ai-stub.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
-const all = ['orders', 'samples', 'staff', 'accounts', 'negotiation'];
+const all = ['orders', 'samples', 'staff', 'accounts', 'negotiation', 'progress'];
 const flows = process.argv.length > 2 ? process.argv.slice(2) : all;
 const unknown = flows.filter((f) => !all.includes(f));
 if (unknown.length) throw new Error(`Unknown flow: ${unknown.join(', ')}. There are: ${all.join(', ')}`);

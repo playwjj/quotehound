@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Dashboard } from '@quotehound/shared';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { tr } from '../i18n';
 const props = defineProps<{ data: Dashboard['trend'] }>();
 const H = 220, TOP = 12, BOTTOM = 24, LEFT = 36;
 const box = ref<HTMLElement>();
@@ -28,7 +29,7 @@ const column = (i: number, from: number, to: number, rounded: boolean) => {
   const r = rounded ? Math.min(4, w / 2, b - t) : 0;
   return `M${l},${b}V${t + r}Q${l},${t} ${l + r},${t}H${l + w - r}Q${l + w},${t} ${l + w},${t + r}V${b}Z`;
 };
-const label = (d: Dashboard['trend'][number]) => (d.from === d.to ? d.from : `${d.from} 至 ${d.to}`);
+const label = (d: Dashboard['trend'][number]) => (d.from === d.to ? d.from : tr('{0} 至 {1}', d.from, d.to));
 const every = computed(() => Math.ceil(props.data.length / Math.max(1, Math.floor((width.value - LEFT) / 64))));
 const monthly = computed(() => props.data.length > 1 && Date.parse(props.data.at(-1)!.to) - Date.parse(props.data[0]!.from) > 200 * 86_400_000);
 const active = ref<number | null>(null);
@@ -37,18 +38,18 @@ const tip = computed(() => (active.value === null ? null : { d: props.data[activ
 
 <template>
   <div>
-    <div class="muted" style="display: flex; gap: 16px; margin-bottom: 4px"><span><i class="key" style="background: #1b64be" />已成交</span><span><i class="key" style="background: #84b9f3" />其他询价</span></div>
+    <div class="muted" style="display: flex; gap: 16px; margin-bottom: 4px"><span><i class="key" style="background: #1b64be" />{{ tr('已成交') }}</span><span><i class="key" style="background: #84b9f3" />{{ tr('其他询价') }}</span></div>
     <div ref="box" style="position: relative" @pointerleave="active = null">
-      <svg :width="width" :height="H" role="img" aria-label="询价量趋势，数据见下方表格" style="display: block">
+      <svg :width="width" :height="H" role="img" :aria-label="tr('询价量趋势，数据见下方表格')" style="display: block">
         <g v-for="t in ticks" :key="t"><line :x1="LEFT" :x2="width" :y1="y(t)" :y2="y(t)" stroke="#e7e7e7" /><text :x="LEFT - 8" :y="y(t) + 4" text-anchor="end">{{ t }}</text></g>
         <g v-for="(d, i) in data" :key="d.from">
           <path v-if="d.accepted" :d="column(i, 0, d.accepted, d.accepted === d.inquiries)" fill="#1b64be" :opacity="active === null || active === i ? 1 : 0.6" />
           <path v-if="d.inquiries > d.accepted" :d="column(i, d.accepted, d.inquiries, true)" :transform="d.accepted ? 'translate(0,-2)' : undefined" fill="#84b9f3" :opacity="active === null || active === i ? 1 : 0.6" />
           <text v-if="i % every === 0" :x="x(i) + bar / 2" :y="H - 6" text-anchor="middle">{{ monthly ? d.from.slice(0, 7) : d.from.slice(5) }}</text>
-          <rect :x="LEFT + slot * i" :y="0" :width="slot" :height="H - BOTTOM" fill="transparent" tabindex="0" :aria-label="`${label(d)}：询价 ${d.inquiries}，成交 ${d.accepted}`" @pointerenter="active = i" @focus="active = i" @blur="active = null" />
+          <rect :x="LEFT + slot * i" :y="0" :width="slot" :height="H - BOTTOM" fill="transparent" tabindex="0" :aria-label="tr('{0}：询价 {1}，成交 {2}', label(d), d.inquiries, d.accepted)" @pointerenter="active = i" @focus="active = i" @blur="active = null" />
         </g>
       </svg>
-      <div v-if="tip" class="tip" :style="{ left: `${tip.left}px` }"><div class="muted">{{ label(tip.d) }}</div><b>{{ tip.d.inquiries }}</b> 询价<br /><b>{{ tip.d.accepted }}</b> 已成交</div>
+      <div v-if="tip" class="tip" :style="{ left: `${tip.left}px` }"><div class="muted">{{ label(tip.d) }}</div><b>{{ tip.d.inquiries }}</b> {{ tr('询价') }}<br /><b>{{ tip.d.accepted }}</b> {{ tr('已成交') }}</div>
     </div>
   </div>
 </template>

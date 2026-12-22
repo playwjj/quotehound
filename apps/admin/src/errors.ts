@@ -60,6 +60,12 @@ const EXACT: Record<string, string> = {
   'Only an accepted sample order of this buyer can be credited': '只能抵扣同一客户已接受的样品单',
   'The quotation was updated; please review the new version': '报价已更新，请查看新版本',
   'Change a price or quantity, or write a message': '请修改价格或数量，或填写留言',
+  'There is no counter-offer to answer': '没有待回复的还价，请刷新页面',
+  'The buyer sent a new offer in the meantime; reload the page': '客户刚刚又提交了新的还价，请刷新页面',
+  'Only an accepted order has a progress': '客户接受报价后才能更新订单进度',
+  'This order is already in progress; set it back to "not started" before quoting again': '订单已在进行中。如需重新报价，请先把进度改回“未开始”。',
+  'the start date is after the end date': '开始日期晚于结束日期',
+  'must start with http:// or https://': '必须以 http:// 或 https:// 开头',
   // amounts
   'Discount, freight, duty and sample credit cannot be negative': '折扣、运费、关税和样品费抵扣不能是负数',
   'Order discount exceeds the subtotal': '整单折扣超过小计金额',
@@ -205,7 +211,7 @@ const NAME: Record<string, string> = {
   currency: '币种', qty: '数量', unitPrice: '单价', discount: '折扣', discountPct: '折扣 %', taxRate: '税率', productName: '品名', variantName: '规格', note: '备注', freight: '运费', duty: '关税', credit: '样品费抵扣',
   destination: '目的地', validUntil: '有效期', sellerNote: '给客户的备注', internalNote: '内部备注', minQty: '起始数量', subject: '主题', body: '正文', title: '标题', url: '链接', label: '名称', value: '数值', rate: '税率',
   amount: '金额', settled: '计入发票金额', paidAt: '收款日期', dueDate: '到期日', reference: '流水号', bankName: '开户行', beneficiary: '收款人', accountNumber: '账号', contactEmail: '联系邮箱', notifyEmail: '通知邮箱',
-  themeColor: '主题色', primaryColor: '主题色', whatsapp: 'WhatsApp', timezone: '时区', mailRetentionDays: '邮件保留天数', auditRetentionDays: '操作记录保留天数', on: '日期', instructions: '说明',
+  themeColor: '主题色', primaryColor: '主题色', whatsapp: 'WhatsApp', timezone: '时区', mailRetentionDays: '邮件保留天数', auditRetentionDays: '操作记录保留天数', on: '日期', shipOn: '发货日期', arriveOn: '预计到达', carrier: '承运商', trackingNumber: '运单号', trackingUrl: '查询链接', instructions: '说明',
 };
 
 /** Whole error text: one message, or "path.to.field: problem; …" from the request checks. */

@@ -140,7 +140,19 @@
     "counterSend": "Send proposal",
     "badPrice": "Enter prices as numbers above zero with a point for decimals, for example 1.25.",
     "yourProposal": "Your proposal",
-    "counteredText": "We received your proposal and will answer with a new version. You can still accept the current quotation."
+    "counteredText": "We received your proposal and will answer with a new version. You can still accept the current quotation.",
+    "keptText": "We considered your proposal but cannot change our quotation. It remains open for you as it is.",
+    "sellerAnswer": "Our answer",
+    "progress": "Order status",
+    "shipOn": "Planned shipping date",
+    "shippedOn": "Shipped on",
+    "arriveOn": "Expected arrival",
+    "carrier": "Carrier",
+    "tracking": "Tracking",
+    "track": "Track shipment",
+    "productionText": "Your order is in production.",
+    "shippedText": "Your order has been shipped.",
+    "completedText": "Your order is complete. Thank you."
   },
   "status": {
     "pending": "Awaiting quotation",
@@ -150,7 +162,10 @@
     "expired": "Expired",
     "unpaid": "Unpaid",
     "partial": "Partly paid",
-    "paid": "Paid"
+    "paid": "Paid",
+    "production": "In production",
+    "shipped": "Shipped",
+    "completed": "Completed"
   },
   "account": {
     "login": "Sign in",

@@ -1,7 +1,7 @@
 import { ElMessage } from 'element-plus';
 import { reactive } from 'vue';
 import type { Role } from '@quotehound/shared';
-import { errorText } from './errors';
+import { explain, tr } from './i18n';
 
 export interface Admin { id: number; email: string; name: string; role: Role; twoFactor: boolean }
 export const session = reactive<{ admin: Admin | null; needsSetup: boolean; loaded: boolean }>({ admin: null, needsSetup: false, loaded: false });
@@ -30,7 +30,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: form ? body : body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, '无法连接服务器，请检查网络');
+    throw new ApiError(0, tr('无法连接服务器，请检查网络'));
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
@@ -38,7 +38,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       session.admin = null;
       location.reload(); // the router sends us to the login page
     }
-    throw new ApiError(res.status, typeof data?.message === 'string' ? errorText(data.message) : `请求失败（HTTP ${res.status}）`, data?.code);
+    throw new ApiError(res.status, typeof data?.message === 'string' ? explain(data.message) : tr('请求失败（HTTP {0}）', res.status), data?.code);
   }
   return data as T;
 }

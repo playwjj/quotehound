@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { sql, type Selectable } from 'kysely';
 import {
   compareMoney, computeTotals, formatMoney, subMoney,
-  type Change, type QuoteKind, type SampleCredit, type AdminQuote, type AdminQuoteSummary, type BuyerQuote, type CounterOffer, type Locale, type Money, type Page, type QuoteEventView, type QuoteLineView, type QuoteStatus, type QuoteSummary,
+  type Change, type QuoteKind, type SampleCredit, type AdminQuote, type AdminQuoteSummary, type BuyerQuote, type CounterOffer, type OrderProgress, type Locale, type Money, type Page, type QuoteEventView, type QuoteLineView, type QuoteStatus, type QuoteSummary,
 } from '@quotehound/shared';
 import { fromUnits, INCOTERMS, STANDARD_TIER, toUnits, type PriceHistory } from '@quotehound/shared';
 import { diff, noteChanges } from '../auth/audit';
@@ -19,10 +19,14 @@ import { SettingsService } from '../settings/settings.service';
 
 type QuoteRow = Selectable<QuoteRequestsTable>;
 /** As stored; counts only while the quotation is still at `revision`. */
-type StoredOffer = CounterOffer & { revision: number };
+type StoredOffer = Omit<CounterOffer, 'answer'> & { revision: number };
 /** Reloads and quick returns within this time are one visit. */
 const VISIT_MS = 30 * 60_000;
 type LineRow = Selectable<QuoteLinesTable>;
+
+const isOpen = (o: CounterOffer | null): boolean => !!o && !o.answer;
+/** Accepted and not completed. Alias `q`. */
+const openOrder = sql<boolean>`(q.status = 'accepted' AND COALESCE(q.stage, '') <> 'completed')`;
 
 export interface InquiryInput {
   kind: QuoteKind;
@@ -295,7 +299,16 @@ export class QuotesService {
 
   private offer(q: QuoteRow): CounterOffer | null {
     const o = parseJson<StoredOffer | null>(q.counter_offer, null);
-    return o && o.revision === q.revision && (q.status === 'quoted' || q.status === 'expired') ? { at: o.at, note: o.note, lines: o.lines } : null;
+    return o && o.revision === q.revision && (q.status === 'quoted' || q.status === 'expired')
+      ? { at: o.at, note: o.note, lines: o.lines, answer: q.counter_answered_at ? { at: q.counter_answered_at.toISOString(), note: q.counter_answer } : null }
+      : null;
+  }
+
+  private progress(q: QuoteRow): OrderProgress | null {
+    if (q.status !== 'accepted' || !(q.stage || q.ship_on || q.arrive_on || q.carrier || q.tracking_number || q.tracking_url)) return null;
+    return {
+      stage: q.stage, shipOn: q.ship_on, arriveOn: q.arrive_on, carrier: q.carrier, trackingNumber: q.tracking_number, trackingUrl: q.tracking_url, updatedAt: q.progress_at?.toISOString() ?? null,
+    };
   }
 
   /** `draft` also shows prices the merchant saved but has not sent. */
@@ -318,6 +331,7 @@ export class QuotesService {
         : null,
       invoices,
       counter: this.offer(q),
+      progress: this.progress(q),
     };
   }
 
@@ -370,12 +384,14 @@ export class QuotesService {
     };
   }
 
-  async list(q: { page: number; pageSize: number; q?: string; status?: QuoteStatus; customerId?: number; kind?: QuoteKind; view?: 'followup'; sentOnly?: boolean }): Promise<Page<AdminQuoteSummary>> {
+  async list(q: { page: number; pageSize: number; q?: string; status?: QuoteStatus; customerId?: number; kind?: QuoteKind; view?: 'followup' | 'orders'; sentOnly?: boolean }): Promise<Page<AdminQuoteSummary>> {
     await this.expireDue();
+    const now = today((await this.settings.site()).timezone);
     let query = this.db.selectFrom('quote_requests as q');
     if (q.status) query = query.where('q.status', '=', q.status);
     if (q.kind) query = query.where('q.kind', '=', q.kind);
-    if (q.view) query = query.where(await this.needsFollowUp());
+    if (q.view === 'followup') query = query.where(await this.needsFollowUp());
+    if (q.view === 'orders') query = query.where(openOrder);
     // A copy is the merchant's own preparation until it is sent.
     if (q.sentOnly) query = query.where((eb) => eb.or([eb('q.copied_from_id', 'is', null), eb('q.revision', '>', 0)]));
     if (q.customerId) query = query.where('q.customer_id', '=', q.customerId);
@@ -400,7 +416,8 @@ export class QuotesService {
         return {
           id: r.id, kind: r.kind, number: r.number, token: r.access_token, status: r.status, createdAt: r.created_at.toISOString(), currency: r.currency, total: r.total_amount,
           lineCount: Number(r.n), validUntil: r.valid_until, paymentStatus: pi?.paymentStatus ?? null, overdue: pi?.overdue ?? false,
-          email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on, countered: !!this.offer(r), viewCount: r.view_count,
+          email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on, stage: r.status === 'accepted' ? r.stage : null, countered: isOpen(this.offer(r)),
+          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count,
         };
       }),
       page: q.page, pageSize: q.pageSize, total: Number(count.n),
@@ -411,7 +428,8 @@ export class QuotesService {
     await this.expireDue();
     const rows = await this.db.selectFrom('quote_requests').select('status').select((eb) => eb.fn.countAll<number>().as('n')).groupBy('status').execute();
     const followup = await this.db.selectFrom('quote_requests as q').select((eb) => eb.fn.countAll<number>().as('n')).where(await this.needsFollowUp()).executeTakeFirstOrThrow();
-    return { ...Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])), followup: Number(followup.n) };
+    const orders = await this.db.selectFrom('quote_requests as q').select((eb) => eb.fn.countAll<number>().as('n')).where(openOrder).executeTakeFirstOrThrow();
+    return { ...Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])), followup: Number(followup.n), orders: Number(orders.n) };
   }
 
   /** A customer's own list; a draft total is not theirs to see yet. */
@@ -419,7 +437,7 @@ export class QuotesService {
     const list = await this.list({ page, pageSize, customerId, sentOnly: true });
     return {
       ...list,
-      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, viewCount: _v, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
+      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
     };
   }
 
@@ -451,6 +469,7 @@ export class QuotesService {
       if (q.status === 'accepted') {
         const active = await trx.selectFrom('invoices').select('number').where('quote_request_id', '=', id).where('status', '=', 'issued').executeTakeFirst();
         if (active) throw new ConflictException(`${active.number} is issued for this quotation; void it before quoting again`);
+        if (q.stage) throw new ConflictException('This order is already in progress; set it back to "not started" before quoting again');
       }
       if (input.sampleQuoteId) await this.assertCreditable(trx, q, input.sampleQuoteId, input.currency, totals.credit ?? '0');
       const before = await trx.selectFrom('quote_lines').selectAll().where('quote_request_id', '=', id).execute();
@@ -486,7 +505,7 @@ export class QuotesService {
         .updateTable('quote_requests')
         .set({
           ...header, subtotal_amount: totals.subtotal, tax_amount: totals.tax, sample_quote_id: input.sampleQuoteId, internal_note: input.internalNote,
-          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), reminded_quoted_at: null, counter_offer: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
+          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), reminded_quoted_at: null, counter_offer: null, counter_answer: null, counter_answered_at: null, ship_on: null, arrive_on: null, carrier: null, tracking_number: null, tracking_url: null, progress_at: null, reminded_ship_on: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
         })
         .where('id', '=', id)
         .execute();
@@ -562,8 +581,9 @@ export class QuotesService {
     // A callback, because Kysely expressions cannot be returned from async functions.
     return () => sql<boolean>`(
       ${pending ? sql`(q.status = 'pending' AND q.created_at <= ${pending}) OR` : sql``}
-      ${quoted ? sql`(q.status = 'quoted' AND q.quoted_at <= ${quoted}) OR` : sql``}
-      (q.status = 'quoted' AND q.counter_offer IS NOT NULL)
+      ${quoted ? sql`(q.status = 'quoted' AND COALESCE(q.counter_answered_at, q.quoted_at) <= ${quoted}) OR` : sql``}
+      (q.status = 'quoted' AND q.counter_offer IS NOT NULL AND q.counter_answered_at IS NULL)
+      OR (q.status = 'accepted' AND q.ship_on < ${now} AND COALESCE(q.stage, 'production') = 'production')
       OR q.follow_up_on <= ${now}
       OR EXISTS (
         SELECT 1 FROM invoices i JOIN payment_terms t ON t.invoice_id = i.id
@@ -587,8 +607,9 @@ export class QuotesService {
       .where((eb) =>
         eb.or([
           ...(pending ? [eb.and([eb('status', '=', 'pending'), eb('created_at', '<=', pending), eb('reminded_pending_at', 'is', null)])] : []),
-          ...(quoted ? [eb.and([eb('status', '=', 'quoted'), eb('quoted_at', '<=', quoted), eb('reminded_quoted_at', 'is', null)])] : []),
+          ...(quoted ? [eb.and([eb('status', '=', 'quoted'), eb(eb.fn.coalesce('counter_answered_at', 'quoted_at'), '<=', quoted), eb('reminded_quoted_at', 'is', null)])] : []),
           eb.and([eb('follow_up_on', '<=', now), eb('reminded_follow_up_on', 'is', null)]),
+          eb.and([eb('status', '=', 'accepted'), eb('ship_on', '<', now), eb('reminded_ship_on', 'is', null), eb.or([eb('stage', 'is', null), eb('stage', '=', 'production')])]),
         ]),
       )
       .orderBy('id')
@@ -598,7 +619,8 @@ export class QuotesService {
     const lines = rows.map((q): [string, string] => {
       const why = q.follow_up_on && q.follow_up_on <= now && !q.reminded_follow_up_on
         ? `跟进 / Follow up${q.follow_up_note ? `: ${q.follow_up_note}` : ''}`
-        : q.status === 'pending' ? '尚未报价 / Not quoted yet' : this.offer(q) ? '客户已还价，待回复 / Counter-offer to answer' : '客户未回复 / No answer yet';
+        : q.status === 'accepted' ? `计划 ${q.ship_on} 发货，尚未发货 / Planned to ship ${q.ship_on}, not shipped yet`
+        : q.status === 'pending' ? '尚未报价 / Not quoted yet' : isOpen(this.offer(q)) ? '客户已还价，待回复 / Counter-offer to answer' : '客户未回复 / No answer yet';
       return [q.number, `${q.guest_company ?? q.guest_email ?? ''} · ${why}`];
     });
     const heading = `${rows.length} 张询价单需要跟进 / Quotations to follow up: ${rows.length}`;
@@ -608,7 +630,8 @@ export class QuotesService {
           .updateTable('quote_requests')
           .set({
             ...(q.status === 'pending' && pending && q.created_at <= pending ? { reminded_pending_at: new Date() } : {}),
-            ...(q.status === 'quoted' && quoted && q.quoted_at && q.quoted_at <= quoted ? { reminded_quoted_at: new Date() } : {}),
+            ...(q.status === 'quoted' && quoted && (q.counter_answered_at ?? q.quoted_at ?? new Date()) <= quoted ? { reminded_quoted_at: new Date() } : {}),
+            ...(q.status === 'accepted' && q.ship_on && q.ship_on < now && (!q.stage || q.stage === 'production') ? { reminded_ship_on: q.ship_on } : {}),
             ...(q.follow_up_on && q.follow_up_on <= now ? { reminded_follow_up_on: q.follow_up_on } : {}),
           })
           .where('id', '=', q.id)
@@ -656,13 +679,64 @@ export class QuotesService {
       };
       const changes = lines.flatMap((l, i) => diff(l, { qty: offer.lines[i]!.qty, quoted_unit_price: offer.lines[i]!.unitPrice }, [l.product_name, l.variant_name].filter(Boolean).join(' / ')));
       if (!changes.length && !input.note) throw new BadRequestException({ message: 'Change a price or quantity, or write a message', code: 'counter_empty' });
-      await trx.updateTable('quote_requests').set({ counter_offer: toJson(offer) }).where('id', '=', id).execute();
+      await trx.updateTable('quote_requests').set({ counter_offer: toJson(offer), counter_answer: null, counter_answered_at: null }).where('id', '=', id).execute();
       await addEvent(trx, id, 'customer', 'countered', { revision: q.revision, ...(input.note ? { reason: input.note } : {}), ...(changes.length ? { changes } : {}) });
       const heading = `客户还价 / Counter-offer: ${q.number}`;
       const text = (c: Change) => `${c.item} · ${c.field === 'qty' ? '数量 / Qty' : `单价 / Price (${q.currency})`}: ${c.from} → ${c.to}`;
       await this.mail.queue(trx, {
         to: site.notifyEmail, replyTo: q.guest_email, subject: `${heading} (${q.guest_company ?? q.guest_email ?? ''})`,
         html: layout({ siteName: site.siteName, heading, paragraphs: [changes.map(text).join('\n'), input.note ?? ''], rows: [['Buyer', q.guest_company ?? q.guest_email ?? '']], button: { label: '去处理 / Answer', url: `${env.appUrl}/admin/quotes/${id}` } }),
+      });
+    });
+  }
+
+  /** Turns the buyer's offer down; the quotation stays open as it is. `at` names the offer that was read. */
+  async keepPrices(id: number, at: string, note: string | null): Promise<void> {
+    await this.expireDue();
+    const site = await this.settings.site();
+    await this.db.transaction().execute(async (trx) => {
+      const q = await this.lock(trx, id);
+      const offer = this.offer(q);
+      if (q.status !== 'quoted' || !isOpen(offer)) throw new ConflictException('There is no counter-offer to answer');
+      if (offer!.at !== at) throw new ConflictException('The buyer sent a new offer in the meantime; reload the page');
+      // Waiting for the buyer starts again from today.
+      await trx.updateTable('quote_requests').set({ counter_answer: note, counter_answered_at: new Date(), reminded_quoted_at: null }).where('id', '=', id).execute();
+      await addEvent(trx, id, 'merchant', 'counter_declined', note ? { reason: note } : undefined);
+      const t = buyerText[asLocale(q.locale)];
+      await this.mail.queue(trx, {
+        to: q.guest_email ?? '', replyTo: site.contactEmail || site.notifyEmail, subject: `${t.kept(q.number)} — ${site.siteName}`,
+        html: layout({
+          siteName: site.siteName, heading: t.kept(q.number), paragraphs: [t.keptBody, note ?? ''],
+          rows: [[t.total, formatMoney(q.total_amount, q.currency)], [t.validUntil, q.valid_until ?? '']], button: { label: t.view, url: buyerUrl(q) },
+        }),
+      });
+    });
+  }
+
+  /** What staff know about an accepted order. The buyer sees it on the quotation page and, if asked for, gets a mail. */
+  async setProgress(id: number, p: Omit<OrderProgress, 'updatedAt'>, notify: boolean): Promise<void> {
+    const site = await this.settings.site();
+    await this.db.transaction().execute(async (trx) => {
+      const q = await this.lock(trx, id);
+      if (q.status !== 'accepted') throw new ConflictException('Only an accepted order has a progress');
+      const next = { stage: p.stage, ship_on: p.shipOn, arrive_on: p.arriveOn, carrier: p.carrier, tracking_number: p.trackingNumber, tracking_url: p.trackingUrl };
+      const changes = diff(q, next);
+      noteChanges(changes);
+      if (changes.length) {
+        await trx.updateTable('quote_requests').set({ ...next, progress_at: new Date(), ...(p.shipOn !== q.ship_on ? { reminded_ship_on: null } : {}) }).where('id', '=', id).execute();
+        await addEvent(trx, id, 'merchant', 'progress', { stage: p.stage, notified: notify, changes });
+      }
+      if (!notify) return;
+      const t = buyerText[asLocale(q.locale)];
+      const heading = p.stage ? t.stage[p.stage](q.number) : t.orderUpdate(q.number);
+      const left = p.stage === 'shipped' || p.stage === 'completed';
+      await this.mail.queue(trx, {
+        to: q.guest_email ?? '', replyTo: site.contactEmail || site.notifyEmail, subject: `${heading} — ${site.siteName}`,
+        html: layout({
+          siteName: site.siteName, heading, paragraphs: [t.orderBody],
+          rows: [[left ? t.shippedOn : t.shipOn, p.shipOn ?? ''], [t.arriveOn, p.stage === 'completed' ? '' : p.arriveOn ?? ''], [t.carrier, p.carrier ?? ''], [t.tracking, p.trackingNumber ?? '']],
+          button: { label: t.viewOrder, url: buyerUrl(q) },
+        }),
       });
     });
   }

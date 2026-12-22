@@ -85,7 +85,7 @@ useHead({ title: () => t('nav.account'), meta: [{ name: 'robots', content: 'noin
         <li v-for="q in quotes.data" :key="q.id" class="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
           <NuxtLink :to="localePath(`/quotes/${q.token}`)" class="font-medium text-brand underline">{{ q.number }}</NuxtLink>
           <span class="text-slate-500">{{ date(q.createdAt) }}</span>
-          <StatusBadge :status="q.status" />
+          <StatusBadge :status="q.stage ?? q.status" />
           <StatusBadge v-if="q.paymentStatus" :status="q.paymentStatus" />
           <span v-if="q.overdue" class="text-red-700">{{ t('quote.overdue') }}</span>
           <span v-if="q.total" class="ml-auto tabular-nums">{{ money(q.total, q.currency) }}</span>

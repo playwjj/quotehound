@@ -85,11 +85,11 @@ export class AiService {
       {
         instructions,
         inquiry: {
-          number: q.number, kind: q.kind, status: q.status, buyerName: q.buyer.name, buyerCompany: q.buyer.company, buyerCountry: q.buyer.country, buyerNote: q.note,
+          number: q.number, kind: q.kind, status: q.status, orderProgress: q.progress, buyerName: q.buyer.name, buyerCompany: q.buyer.company, buyerCountry: q.buyer.country, buyerNote: q.note,
           deliveryRequest: q.deliveryRequest, incoterm: q.incoterm, destination: q.destination,
           lines: q.lines.map((l) => ({ product: l.productName, option: l.variantName, qty: l.qty, unit: l.unit, note: l.note, unitPrice: sent ? l.quotedUnitPrice : undefined })),
           ...(sent ? { currency: q.currency, total: q.totals?.total, validUntil: q.validUntil, noteToBuyer: q.sellerNote } : {}),
-          ...(q.counter ? { buyerCounterOffer: { note: q.counter.note, lines: q.counter.lines.map((o) => ({ product: q.lines.find((l) => l.id === o.lineId)?.productName, qty: o.qty, unitPrice: o.unitPrice })) } } : {}),
+          ...(q.counter ? { buyerCounterOffer: { note: q.counter.note, turnedDown: !!q.counter.answer, lines: q.counter.lines.map((o) => ({ product: q.lines.find((l) => l.id === o.lineId)?.productName, qty: o.qty, unitPrice: o.unitPrice })) } } : {}),
         },
       },
       'medium',
@@ -106,12 +106,12 @@ export class AiService {
     return Object.fromEntries(r.items.filter((i) => i.key in texts).map((i) => [i.key, i.text]));
   }
 
-  async prices(q: AdminQuote, history: PriceHistory[], list: Array<PriceBreak | null>): Promise<AiPrice[]> {
+  async prices(q: AdminQuote, history: PriceHistory[], list: Array<PriceBreak | null>, language: Locale): Promise<AiPrice[]> {
     const lines = q.lines.filter((l) => l.productId);
     const r = await this.ask(
       Prices,
       [
-        'You suggest unit prices for a quotation to a B2B seller, who decides. For each line give a price and a reason of at most 40 words, written in Simplified Chinese.',
+        `You suggest unit prices for a quotation to a B2B seller, who decides. For each line give a price and a reason of at most 40 words, written in ${LANGUAGE[language]}.`,
         'Base it on past quotations (accepted ones show what buyers paid, declined ones what they refused), on quantity, how recent they are, and whether it was the same buyer; use the list price as the reference when history is thin, and say so.',
         `unitPrice is a plain decimal in ${q.currency} with at most 4 decimals, on the tax basis given. Leave out lines with neither history nor list price.`,
       ].join('\n'),

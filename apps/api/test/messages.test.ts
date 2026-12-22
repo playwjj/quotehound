@@ -5,12 +5,13 @@ import { test } from 'node:test';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 
 const root = join(__dirname, '../../..');
-const admin: { translate(m: string): string | undefined; errorText(m: string): string } = (() => {
-  const js = transpileModule(readFileSync(join(root, 'apps/admin/src/errors.ts'), 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText;
+const load = <T>(file: string): T => {
+  const js = transpileModule(readFileSync(join(root, 'apps/admin/src', file), 'utf8'), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } }).outputText;
   const exports = {};
   new Function('exports', js)(exports);
-  return exports as never;
-})();
+  return exports as T;
+};
+const admin = load<{ translate(m: string): string | undefined; errorText(m: string): string }>('errors.ts');
 
 test('every error text of the API has a Chinese translation in the admin', () => {
   const src = join(root, 'apps/api/src');
@@ -35,4 +36,29 @@ test('field errors name the row and the field', () => {
   assert.equal(admin.errorText('email: Invalid email address'), '邮箱：邮箱格式不正确');
   assert.equal(admin.errorText('This quotation is declined and can no longer be answered'), '此报价单已拒绝，不能再答复');
   assert.equal(admin.errorText('Something new'), 'Something new', 'unknown texts stay readable');
+});
+
+test('every text of the admin is in the English dictionary', () => {
+  const { EN } = load<{ EN: Record<string, string> }>('en.ts');
+  const src = join(root, 'apps/admin/src');
+  // Errors arrive in English; content.ts holds texts for buyers.
+  const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(vue|ts)$/.test(f) && !['errors.ts', 'en.ts', 'content.ts'].includes(f));
+  const used = new Set<string>();
+  const problems: string[] = [];
+  for (const file of files) {
+    const code = readFileSync(join(src, file), 'utf8').replaceAll('&quot;', '"');
+    const rest = code.replace(/\btr\(\s*'((?:[^'\\]|\\.)*)'/g, (_, raw: string) => {
+      const text = raw.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
+      used.add(text);
+      if (!EN[text]) problems.push(`${file}: no English for ${text}`);
+      return '';
+    });
+    // The language switch names the other language in its own words.
+    for (const line of rest.replaceAll("'中文'", '').split('\n')) if (/[\u4e00-\u9fff]/.test(line)) problems.push(`${file}: not translatable: ${line.trim().slice(0, 100)}`);
+  }
+  assert.deepEqual(problems, []);
+  assert.deepEqual(Object.keys(EN).filter((k) => !used.has(k)), [], 'texts that are no longer used');
+  const marks = (s: string) => [...new Set(s.match(/\{\d\}/g))].sort();
+  for (const [zh, en] of Object.entries(EN)) assert.deepEqual(marks(en), marks(zh), zh);
+  assert.ok(used.size > 600);
 });

@@ -306,6 +306,22 @@ export interface BuyerQuote {
   invoices: BuyerInvoice[];
   /** What the buyer proposed instead of the current revision. */
   counter: CounterOffer | null;
+  /** Only for an accepted quotation, once there is something to tell. */
+  progress: OrderProgress | null;
+}
+
+/** Entered by staff; nothing is read from carriers. A missing stage = not started. */
+export const ORDER_STAGES = ['production', 'shipped', 'completed'] as const;
+export type OrderStage = (typeof ORDER_STAGES)[number];
+export interface OrderProgress {
+  stage: OrderStage | null;
+  /** Planned until the goods left, then the day they did. */
+  shipOn: string | null;
+  arriveOn: string | null;
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  updatedAt: string | null;
 }
 
 /** Holds every line; unchanged ones repeat the quoted values. Prices are per unit, in the quotation's currency and tax basis. */
@@ -313,9 +329,12 @@ export interface CounterOffer {
   at: string;
   note: string | null;
   lines: Array<{ lineId: number; qty: number; unitPrice: Money }>;
+  /** Set when the seller keeps the quotation as it is. */
+  answer: { at: string; note: string | null } | null;
 }
 
 export interface QuoteSummary {
+  stage: OrderStage | null;
   id: number;
   kind: QuoteKind;
   number: string;
@@ -336,6 +355,8 @@ export interface AdminQuoteSummary extends QuoteSummary {
   country: string | null;
   followUpOn: string | null;
   countered: boolean;
+  /** The planned shipping date has passed. */
+  shipLate: boolean;
   /** Visits of the buyer since the current revision was sent. */
   viewCount: number;
 }

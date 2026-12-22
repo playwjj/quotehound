@@ -4,7 +4,23 @@ All notable changes to QuoteHound will be documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows SemVer once releases start.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-22
+
+### Added
+- Order status for accepted quotations: in production, shipped, completed, with
+  shipping and arrival dates, carrier and tracking number, entered by staff. The
+  buyer sees it on the quotation page and, if you choose, gets an email. Orders
+  past their planned shipping date are listed under "follow up".
+- "Keep the price" answers a counter-offer without a new version: the buyer gets
+  an email with your message and can still accept.
+- CSV export of quotations, invoices and payments for a date range.
+- The admin is available in English. It follows the language of the browser;
+  switch under your name or on the sign-in page.
+
+### Changed
+- On phones the lines of a quotation are shown as cards, without scrolling
+  sideways.
+- Browsers that are not set to Chinese now open the admin in English.
 
 ## [0.5.0] - 2026-12-22
 

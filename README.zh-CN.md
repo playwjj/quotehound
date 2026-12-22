@@ -55,6 +55,8 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - PDF 目录册，按分类和客户等级导出
 - 客户可在线还价，商家以新版本报价回复
 - 查看客户何时打开过报价、共几次；老客户返单可复制旧报价
+- 订单进度：生产、发货日期、承运商和运单号，客户可在线查看
+- 报价单、发票和收款可导出 CSV；后台支持中英文
 - 跟进日期，询价未报价、报价未回复自动提醒
 - 邮件询价：IMAP 自动收信或粘贴邮件
 - 经营看板：询价量、成交率、回款、客户排行
@@ -141,8 +143,8 @@ HTTPS、邮件、备份、升级见 [docs/deployment.md](docs/deployment.md)。
 （版本号 tag + `latest`），并创建 GitHub Release，说明取自 `CHANGELOG.md` 中该版本的一节（必须存在）。镜像支持 amd64 与 arm64。
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。

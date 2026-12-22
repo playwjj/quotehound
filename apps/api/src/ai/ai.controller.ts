@@ -10,6 +10,7 @@ import { SettingsService } from '../settings/settings.service';
 import { AiService } from './ai.service';
 
 const ReplyBody = z.object({ instructions: f.optionalText(1000) });
+const PricesBody = z.object({ language: f.locale.default('zh') });
 const TranslateBody = z.object({
   target: f.locale,
   texts: z.record(z.string().max(64), z.string().max(30_000)).refine((t) => {
@@ -40,11 +41,11 @@ export class AiController {
   @Post('quotes/:id/ai/prices')
   @HttpCode(200)
   @Roles('sales')
-  async prices(@Param('id', ParseIntPipe) id: number): Promise<AiPrice[]> {
+  async prices(@Param('id', ParseIntPipe) id: number, @Body(zod(PricesBody)) { language }: z.output<typeof PricesBody>): Promise<AiPrice[]> {
     const q = await this.quotes.adminView(id);
     const ref = (l: (typeof q.lines)[number]) => ({ productId: l.productId!, variantId: l.variantId });
     const list = await this.pricing.resolve(q.lines.filter((l) => l.productId).map(ref), q.buyer.tier, q.currency);
-    return this.ai.prices(q, await this.quotes.priceHistory(id), q.lines.map((l) => (l.productId ? priceAt(list.get(priceKey(ref(l))) ?? [], l.qty) : null)));
+    return this.ai.prices(q, await this.quotes.priceHistory(id), q.lines.map((l) => (l.productId ? priceAt(list.get(priceKey(ref(l))) ?? [], l.qty) : null)), language);
   }
 
   @Post('ai/translate')

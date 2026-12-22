@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { INCOTERMS, QUOTE_STATUSES } from '@quotehound/shared';
+import { INCOTERMS, ORDER_STAGES, QUOTE_STATUSES } from '@quotehound/shared';
 import { AdminGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
 import { Roles } from '../auth/roles';
 import { f, RateLimiter, zod } from '../common/http';
@@ -80,7 +80,17 @@ const QuoteBody = z.object({
   send: z.boolean(),
   revision: z.number().int().min(0),
 });
-const ListQuery = f.page.extend({ status: z.enum(QUOTE_STATUSES).optional(), customerId: f.id.optional(), kind: z.enum(['bulk', 'sample']).optional(), view: z.literal('followup').optional() });
+const ListQuery = f.page.extend({ status: z.enum(QUOTE_STATUSES).optional(), customerId: f.id.optional(), kind: z.enum(['bulk', 'sample']).optional(), view: z.enum(['followup', 'orders']).optional() });
+const KeepBody = z.object({ at: z.string().max(40), note: f.optionalText(1000) });
+const ProgressBody = z.object({
+  stage: z.preprocess((v) => v || null, z.enum(ORDER_STAGES).nullable()),
+  shipOn: f.optionalDate,
+  arriveOn: f.optionalDate,
+  carrier: f.optionalText(128),
+  trackingNumber: f.optionalText(128),
+  trackingUrl: f.optionalText(500).refine((v) => !v || /^https?:\/\//i.test(v), 'must start with http:// or https://'),
+  notify: z.boolean(),
+});
 const MessageBody = z.object({ subject: f.text(200), body: f.text(20_000) });
 const FollowUpBody = z.object({ on: f.optionalDate, note: f.optionalText(512) });
 
@@ -206,6 +216,21 @@ export class AdminQuotesController {
   @Roles('sales')
   async mark(@Param('id', ParseIntPipe) id: number, @Body(zod(MarkBody)) b: z.output<typeof MarkBody>) {
     await this.quotes.mark(id, b.answer, b.reason);
+    return this.quotes.adminView(id);
+  }
+
+  @Post(':id/counter/decline')
+  @HttpCode(200)
+  @Roles('sales')
+  async keep(@Param('id', ParseIntPipe) id: number, @Body(zod(KeepBody)) b: z.output<typeof KeepBody>) {
+    await this.quotes.keepPrices(id, b.at, b.note);
+    return this.quotes.adminView(id);
+  }
+
+  @Put(':id/progress')
+  @Roles('sales')
+  async progress(@Param('id', ParseIntPipe) id: number, @Body(zod(ProgressBody)) { notify, ...b }: z.output<typeof ProgressBody>) {
+    await this.quotes.setProgress(id, b, notify);
     return this.quotes.adminView(id);
   }
 

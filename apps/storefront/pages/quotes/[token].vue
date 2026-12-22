@@ -13,7 +13,7 @@ const reason = ref('');
 const busy = ref(false);
 const error = ref('');
 
-const text = computed(() => (q.value.status === 'quoted' && q.value.counter ? t('quote.counteredText') : q.value.status === 'accepted' && q.value.invoices.length ? t('quote.acceptedInvoiced') : t(`quote.${q.value.status}Text`)));
+const text = computed(() => (q.value.status === 'quoted' && q.value.counter ? t(q.value.counter.answer ? 'quote.keptText' : 'quote.counteredText') : q.value.progress?.stage ? t(`quote.${q.value.progress.stage}Text`) : q.value.status === 'accepted' && q.value.invoices.length ? t('quote.acceptedInvoiced') : t(`quote.${q.value.status}Text`)));
 const used = (v: string | undefined) => !!v && toUnits(v) > 0n;
 const hasDiscount = computed(() => q.value.lines.some((l) => used(l.discount)));
 const hasTax = computed(() => q.value.lines.some((l) => used(l.taxRate)));
@@ -30,6 +30,18 @@ const sums = computed(() => {
     ...(used(s.duty) ? [[t('quote.duty'), m(s.duty)]] : []),
     ...(s.credit ? [[t('quote.credit'), `-${m(s.credit)}`]] : []),
   ] as Array<[string, string]>;
+});
+
+const stages = ['accepted', 'production', 'shipped', 'completed'] as const;
+const reached = computed(() => (q.value.progress?.stage ? stages.indexOf(q.value.progress.stage) : 0));
+const facts = computed(() => {
+  const p = q.value.progress;
+  if (!p) return [];
+  return ([
+    [t(reached.value >= 2 ? 'quote.shippedOn' : 'quote.shipOn'), date(p.shipOn)],
+    [t('quote.arriveOn'), p.stage === 'completed' ? '' : date(p.arriveOn)],
+    [t('quote.carrier'), p.carrier ?? ''],
+  ] as Array<[string, string]>).filter(([, v]) => v);
 });
 
 const site = useSite();
@@ -114,13 +126,42 @@ useHead({
         <h1 class="text-2xl font-bold">{{ t('quote.title', { n: q.number }) }}</h1>
         <p class="mt-1 text-sm text-slate-500">{{ t('quote.sentOn', { date: date(q.createdAt) }) }}<template v-if="q.validUntil"> · {{ t('quote.validUntil', { date: date(q.validUntil) }) }}</template></p>
       </div>
-      <div class="flex items-center gap-2"><span v-if="q.kind === 'sample'" class="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium">{{ t('quote.sample') }}</span><StatusBadge :status="q.status" /></div>
+      <div class="flex items-center gap-2"><span v-if="q.kind === 'sample'" class="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium">{{ t('quote.sample') }}</span><StatusBadge :status="q.progress?.stage ?? q.status" /></div>
     </header>
     <p class="text-slate-700">{{ text }}</p>
     <p v-if="error && mode !== 'counter'" role="alert" class="notice">{{ error }}</p>
 
+    <section v-if="q.progress" class="card p-5">
+      <h2 class="font-semibold">{{ t('quote.progress') }}</h2>
+      <ol class="mt-4 grid gap-3 sm:grid-cols-4">
+        <li v-for="(s, i) in stages" :key="s" :aria-current="i === reached ? 'step' : undefined" :class="['flex items-center gap-2 border-l-4 py-1 pl-3 text-sm sm:border-l-0 sm:border-t-4 sm:pl-0 sm:pt-3', i <= reached ? 'border-emerald-600 font-medium text-slate-900' : 'border-slate-200 text-slate-500']">
+          <span aria-hidden="true">{{ i <= reached ? '✓' : '○' }}</span>{{ t(`status.${s}`) }}
+        </li>
+      </ol>
+      <dl v-if="facts.length || q.progress.trackingNumber || q.progress.trackingUrl" class="mt-4 grid gap-4 text-sm sm:grid-cols-4">
+        <div v-for="[k, v] in facts" :key="k"><dt class="text-slate-500">{{ k }}</dt><dd>{{ v }}</dd></div>
+        <div v-if="q.progress.trackingNumber || q.progress.trackingUrl"><dt class="text-slate-500">{{ t('quote.tracking') }}</dt><dd class="break-all">
+          <a v-if="q.progress.trackingUrl" :href="q.progress.trackingUrl" target="_blank" rel="noopener noreferrer" class="text-brand underline">{{ q.progress.trackingNumber || t('quote.track') }}</a><template v-else>{{ q.progress.trackingNumber }}</template>
+        </dd></div>
+      </dl>
+    </section>
+
     <div class="card overflow-x-auto">
-      <table class="w-full min-w-[560px] text-sm">
+      <ul class="divide-y divide-slate-200 text-sm tabular-nums sm:hidden">
+        <li v-for="l in q.lines" :key="l.id" class="px-4 py-3">
+          <div class="font-medium">{{ l.productName }}</div>
+          <div class="text-slate-500">{{ [l.variantName, l.sku].filter(Boolean).join(' · ') }}</div>
+          <div v-if="l.note" class="text-slate-600">{{ l.note }}</div>
+          <div class="mt-1 flex flex-wrap justify-between gap-x-4">
+            <span>{{ number(l.qty) }} {{ l.unit }}<template v-if="q.totals"> × {{ money(l.quotedUnitPrice, q.currency) }}</template></span>
+            <span v-if="q.totals" class="ml-auto font-medium">{{ money(l.amount, q.currency) }}</span>
+          </div>
+          <div v-if="q.totals && (used(l.discount) || used(l.taxRate))" class="text-slate-500">
+            {{ [used(l.discount) && `${t('quote.discount')} -${money(l.discount, q.currency)}`, used(l.taxRate) && `${t('quote.taxRate')} ${percent(l.taxRate)}`].filter(Boolean).join(' · ') }}
+          </div>
+        </li>
+      </ul>
+      <table class="hidden w-full min-w-[560px] text-sm sm:table">
         <thead class="text-left text-slate-500"><tr>
           <th class="px-4 py-3 font-medium">{{ t('quote.item') }}</th><th class="px-4 py-3 text-right font-medium">{{ t('quote.qty') }}</th>
           <template v-if="q.totals">
@@ -162,6 +203,7 @@ useHead({
         <li v-for="l in proposed" :key="l.lineId">{{ l.name }}: {{ number(l.qty) }} {{ l.unit }} × {{ money(l.unitPrice, q.currency) }}</li>
       </ul>
       <p v-if="q.counter.note" class="mt-2 whitespace-pre-line text-sm">{{ q.counter.note }}</p>
+      <div v-if="q.counter.answer?.note" class="mt-3 border-t border-slate-200 pt-3 text-sm"><span class="text-slate-500">{{ t('quote.sellerAnswer') }}</span><p class="whitespace-pre-line">{{ q.counter.answer.note }}</p></div>
     </section>
 
     <section v-if="q.status === 'quoted' && q.totals" class="card p-5">

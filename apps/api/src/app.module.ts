@@ -26,6 +26,7 @@ import { MediaService } from './media/media.service';
 import { PdfService } from './pdf/pdf.service';
 import { PriceListsController } from './pricing/price-lists.controller';
 import { PricingService } from './pricing/pricing.service';
+import { ExportController } from './quotes/export.controller';
 import { AdminQuotesController, BuyerQuotesController } from './quotes/quotes.controllers';
 import { QuotesService } from './quotes/quotes.service';
 import { AdminAuthController, AdminSettingsController, SiteController } from './settings/settings.controllers';
@@ -37,7 +38,7 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
     HealthController, SiteController, CatalogController, ContentController, BuyerQuotesController, CustomerAuthController, AccountController,
     AdminAuthController, AdminSettingsController, AdminCatalogController, PriceListsController, AdminQuotesController, InvoicesController,
     AdminCustomersController, AdminContentController, MediaController, CatalogHoundController, AiController, InboundController, DashboardController,
-    ChatController, AdminChatController, ImportController,
+    ChatController, AdminChatController, ImportController, ExportController,
   ],
   providers: [
     { provide: DB, useFactory: () => createDb() },

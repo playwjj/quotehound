@@ -52,12 +52,12 @@ export class ChatController {
   private async inquiries(me: Customer | null, token: string | undefined): Promise<string> {
     if (!me && !token) return '';
     await this.quotes.expireDue();
-    const base = this.db.selectFrom('quote_requests').select(['number', 'status']);
+    const base = this.db.selectFrom('quote_requests').select(['number', 'status', 'stage']);
     const [open, own] = await Promise.all([
       token ? base.where('access_token', '=', token).execute() : [],
       me ? base.where('customer_id', '=', me.id).where((eb) => eb.or([eb('copied_from_id', 'is', null), eb('revision', '>', 0)])).orderBy('id', 'desc').limit(5).execute() : [],
     ]);
-    const all = new Map([...open, ...own].map((x) => [x.number, `${x.number} (${x.status})`]));
+    const all = new Map([...open, ...own].map((x) => [x.number, `${x.number} (${(x.status === 'accepted' && x.stage) || x.status})`]));
     return [...all.values()].slice(0, 5).join(', ');
   }
 }

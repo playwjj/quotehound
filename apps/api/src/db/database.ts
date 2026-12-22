@@ -177,6 +177,16 @@ export interface QuoteRequestsTable {
   first_viewed_at: Later<Date>;
   last_viewed_at: Later<Date>;
   copied_from_id: Later<number>;
+  stage: Later<'production' | 'shipped' | 'completed'>;
+  ship_on: Later<string>;
+  arrive_on: Later<string>;
+  carrier: Later<string>;
+  tracking_number: Later<string>;
+  tracking_url: Later<string>;
+  progress_at: Later<Date>;
+  reminded_ship_on: Later<string>;
+  counter_answer: Later<string>;
+  counter_answered_at: Later<Date>;
   created_at: Created;
   updated_at: Created;
 }

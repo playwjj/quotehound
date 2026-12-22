@@ -140,7 +140,19 @@
     "counterSend": "发送还价",
     "badPrice": "价格请填写大于零的数字，用小数点表示小数，例如 1.25。",
     "yourProposal": "您的还价",
-    "counteredText": "我们已收到您的还价，会以新版本报价回复。您仍可接受当前报价。"
+    "counteredText": "我们已收到您的还价，会以新版本报价回复。您仍可接受当前报价。",
+    "keptText": "我们考虑了您的还价，但目前无法调整。原报价仍然有效。",
+    "sellerAnswer": "我们的回复",
+    "progress": "订单进度",
+    "shipOn": "计划发货日期",
+    "shippedOn": "发货日期",
+    "arriveOn": "预计到达",
+    "carrier": "承运商",
+    "tracking": "物流单号",
+    "track": "查询物流",
+    "productionText": "您的订单正在生产。",
+    "shippedText": "您的订单已发货。",
+    "completedText": "您的订单已完成，谢谢。"
   },
   "status": {
     "pending": "待报价",
@@ -150,7 +162,10 @@
     "expired": "已过期",
     "unpaid": "未付",
     "partial": "部分付款",
-    "paid": "已付清"
+    "paid": "已付清",
+    "production": "生产中",
+    "shipped": "已发货",
+    "completed": "已完成"
   },
   "account": {
     "login": "登录",

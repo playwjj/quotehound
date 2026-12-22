@@ -65,6 +65,8 @@ that does the whole loop:
 - PDF catalog by category and price tier
 - Counter-offers from the buyer, answered with a new version of the quotation
 - See when and how often the buyer opened a quotation; copy one for a repeat order
+- Order status for the buyer: production, shipping dates, carrier and tracking number
+- CSV export of quotations, invoices and payments; admin in Chinese and English
 - Follow-up dates and reminders for unanswered inquiries and quotations
 - Email inquiries from an IMAP mailbox or pasted text
 - Dashboard: inquiries, win rate, payments, top customers
@@ -160,8 +162,8 @@ builds and pushes the Docker image to
 section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
