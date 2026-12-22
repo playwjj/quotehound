@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### Added
 - Catalog: categories, attributes with filters, variants, search, image pipeline
   (WebP, responsive sizes), price visibility per product.

@@ -5,7 +5,7 @@
 
 [English](README.md) · [策划案](docs/plan.md) · [架构](docs/architecture.md)
 
-> 状态：v1 功能已完成，尚未发版。“功能”一节列出的都已可用；v1.x 与 v2 的计划见
+> 状态：首个版本 0.1.0 已发布，v1 功能已完成。“功能”一节列出的都已可用；v1.x 与 v2 的计划见
 > [docs/plan.md](docs/plan.md)。
 
 ## 为什么做

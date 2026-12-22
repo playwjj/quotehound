@@ -6,7 +6,7 @@ for wholesale operations management**.
 
 [中文说明](README.zh-CN.md) · [Plan / 策划案](docs/plan.md) · [Architecture](docs/architecture.md)
 
-> Status: v1 feature-complete, not yet released. Everything under "Features"
+> Status: first release (0.1.0), v1 feature-complete. Everything under "Features"
 > works; [docs/plan.md](docs/plan.md) lists what is planned for v1.x and v2.
 
 ## Why
