@@ -9,6 +9,7 @@
 | 查询 | Kysely | 类型安全 SQL，无 ORM 黑盒，迁移可控 |
 | 数据库 | MariaDB（MySQL 兼容） | Hound 家族统一；单机部署轻，JSON 字段够用 |
 | 后台 | Vue 3 + Element Plus | 与 CatalogHound/ChatHound 后台一致 |
+| CSS | 前台 Tailwind CSS；后台 Element Plus 自带 | 前台要商家可换主题色/自定义外观，utility + CSS 变量最灵活；后台求快用组件库 |
 | 前台 | Nuxt（Vue 3 SSR） | SEO 是 B2B 展示站命门；路由/i18n/图片/sitemap 现成模块，避免 Vite SSR 自研轮子 |
 | 部署 | 单 Docker 镜像 + compose（app + MariaDB） | 自托管开箱即用，与其他 Hound 一致 |
 | 邮件 | Resend API / SMTP 二选一 | 询价/报价/付款提醒通知 |
@@ -59,6 +60,9 @@
 - 部署形态：单镜像内双进程（NestJS API + Nuxt SSR，supervisor 拉起），
   或 compose 双容器；对外仍是"一个 compose 起全站"。
 - 前台不直连数据库，一律走 NestJS API，与后台共用 packages/shared 类型。
+- CSS 分工：前台 Tailwind（商家主题色/字体走 CSS 变量注入，不重编译）；
+  后台 Element Plus。备选 UnoCSS（Vue 生态、更快），但 Tailwind 生态与
+  现成模板/组件资源更厚，选 Tailwind。
 
 ## 待预研
 
