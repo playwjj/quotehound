@@ -36,6 +36,7 @@ async function submit() {
 <template>
   <div class="panel" style="max-width: 380px; margin: 10vh auto; padding: 28px">
     <el-button link type="primary" style="float: right" @click="switchLang">{{ lang === 'zh' ? 'English' : '中文' }}</el-button>
+    <img src="../assets/logo.png" alt="QuoteHound" width="64" height="64" style="display: block; margin-bottom: 16px" />
     <h1>{{ session.needsSetup ? tr('初始化 QuoteHound') : tr('登录后台') }}</h1>
     <p v-if="session.needsSetup" class="muted">{{ tr('创建管理员账号并设置站点的基本信息，之后都可以在"设置"中修改。') }}</p>
     <el-form :model="form" label-position="top" style="margin-top: 16px" @submit.prevent="submit">

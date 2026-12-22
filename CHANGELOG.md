@@ -4,6 +4,12 @@ All notable changes to QuoteHound will be documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows SemVer once releases start.
 
+## [0.6.2] - 2026-12-23
+
+### Added
+- The QuoteHound logo in the sidebar, on the sign-in page and as the browser icon
+  of the admin. The storefront keeps showing your own logo.
+
 ## [0.6.1] - 2026-12-22
 
 ### Fixed

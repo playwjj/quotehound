@@ -2,6 +2,12 @@
 import { readFile } from 'node:fs/promises';
 import { a, ADMIN, call, field, finish, ready, s, setup, SHOP, shot, step } from './lib.mjs';
 
+await step('logo and browser icon', async () => {
+  await a.goto(`${ADMIN}/login`); await ready(a); await a.getByRole('img', { name: 'QuoteHound' }).waitFor(); await shot(a, '00-setup', false);
+  if (await a.evaluate(() => [...document.images].some((i) => !i.naturalWidth))) throw new Error('broken image');
+  const icon = await a.context().request.get(await a.evaluate(() => document.querySelector('link[rel=icon]').href));
+  if (icon.headers()['content-type'] !== 'image/png') throw new Error(`icon: ${icon.status()} ${icon.headers()['content-type']}`);
+});
 await setup();
 const post = async (path, data) => { const r = await s.context().request.post(SHOP + path, { data }); if (!r.ok()) throw new Error(await r.text()); return r.json(); };
 const { token } = await post('/api/inquiries', { email: 'buyer@acme.example', company: 'ACME GmbH', items: [{ slug: 'demo-widget', qty: 1000 }] });

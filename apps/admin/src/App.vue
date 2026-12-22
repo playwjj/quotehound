@@ -28,7 +28,7 @@ const signOut = () => attempt(async () => {
   <router-view v-if="route.path === '/login'" />
   <el-container v-else style="min-height: 100vh">
     <el-aside width="200px" style="background: #fff; border-right: 1px solid #e2e8f0">
-      <div style="padding: 18px 20px; font-weight: 700">QuoteHound</div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 14px 20px; font-weight: 700"><img src="./assets/logo.png" alt="" width="32" height="32" />QuoteHound</div>
       <el-menu :default-active="active" router style="border-right: 0">
         <el-menu-item v-for="item in menu" :key="item.path" :index="item.path">{{ item.label }}</el-menu-item>
       </el-menu>
