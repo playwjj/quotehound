@@ -31,7 +31,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 ## 功能
 
 ### 前台
-- 商品目录：分类树、属性筛选、搜索、详情页（规格表、阶梯价或"询价"按钮）
+- 商品目录：分类树、属性与价格区间筛选、搜索、详情页（规格表、阶梯价或"询价"按钮）
 - 询价篮：MOQ 校验、交期与备注
 - 样品申请；WhatsApp 按钮（跳转聊天，无需 API 账号）
 - 在线客服：嵌入 [ChatHound](https://github.com/playwjj/chathound) 聊天窗口，客服可见客户的询价单号
@@ -155,7 +155,14 @@ lint、各 app build、测试、对 MariaDB 的迁移/种子冒烟测试，以�
 
 ## 路线图
 
-计划中的 v1、v1.x、v2 均已实现。见 [docs/plan.md](docs/plan.md)。
+原计划的 v1、v1.x、v2 除演示站外均已实现。0.4 到 0.6 又追加了邮箱验证、两步验证、
+CSV 导入导出、备份脚本、客户还价、报价查看记录、订单进度和英文后台。
+
+未做，暂无时间表：
+- 公开演示站
+- 图片存 S3/R2（目前存本地磁盘）
+
+[docs/plan.md](docs/plan.md) 作为决策记录保留；各版本内容见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## License
 

@@ -1,4 +1,10 @@
-# QuoteHound / TradeHound 策划案（2026-12-22）
+# QuoteHound 策划案（2026-12-22）
+
+> **已归档（2026-12-23，对应 0.6.2）**：计划内功能已实现，本文作为决策记录保留，不再更新。
+> 各版本内容见 [CHANGELOG.md](../CHANGELOG.md)，现行设计见 [architecture.md](architecture.md)。
+>
+> 未做：演示站（用户决定暂不做）；图片存 S3/R2（可选项，目前存本地磁盘）。
+> 与原文不同：WhatsApp 只做链接跳转，询价单不会自动同步过去；页面速度为实测，未用 Lighthouse 评分。
 
 ## 定位
 
@@ -13,8 +19,7 @@
 
 一句话：**企业自己的 B2B 经营平台，终点是询价单与回款，不是购物车。**
 
-名称待定：QuoteHound（强调询价）/ TradeHound（强调 B2B 建站）。MIT、单 Docker、
-与 CatalogHound/ChatHound 同栈（Node+TS、MariaDB、Vue 3 + Element Plus 后台）。
+MIT、单 Docker、与 CatalogHound/ChatHound 同栈（Node+TS、MariaDB、Vue 3 + Element Plus 后台）。
 
 ## 为什么做这个方向
 
@@ -90,12 +95,12 @@ B2B 付款走线下电汇（T/T），典型 30% 定金 + 70% 发货前付清。
 
 ## 架构
 
-- 单 Docker 镜像：NestJS API + Vue 后台 + SSR 前台（或预渲染静态化，二选一在技术预研定）
-- MariaDB；图片本地存储起步，S3/R2 可选
+- 单 Docker 镜像：NestJS API + Vue 后台 + SSR 前台（Nuxt）
+- MariaDB；图片本地存储，S3/R2 可选（未做）
 - CatalogHound 对接为可选数据源：无 CatalogHound 时内置商品管理可独立运行
-- ChatHound widget 可嵌入前台，客服可见客户询价上下文（生态联动，v2）
+- ChatHound widget 可嵌入前台，客服可见客户询价上下文（生态联动，已随 0.3.0 发布）
 
-## 里程碑
+## 里程碑（实际进度）
 
 > 2026-12-22：v1 的功能已实现（第 6 周的演示站除外，用户决定暂不做）；v1.x 与 v2 的八项（见下方“路线图扩展”）已实现，随 0.2.0 发布。
 > 架构一节提到的 ChatHound widget 嵌入随 0.3.0 发布。WhatsApp 为链接跳转版，不接 WhatsApp Business API。
@@ -106,13 +111,15 @@ B2B 付款走线下电汇（T/T），典型 30% 定金 + 70% 发货前付清。
 > 性能实测（0.4.0 镜像在本机运行，模拟手机、CPU 降速 4 倍、150ms 往返延迟，3 次取中位数）：首屏内容出现 0.8–0.9 秒；
 > 最大内容出现在 9Mbps 下为 0.8–1.5 秒，1.6Mbps 下为 0.9–1.3 秒（列表页 0.3.0 时为 2.2 秒），均在 2 秒预算内。未用 Lighthouse 评分。
 
+原定排期（留档，实际未按周执行）：
+
 - 第 1–2 周：商品目录前台（列表/详情/搜索/筛选）+ 后台商品管理 + 图片管线
 - 第 3 周：询价篮 + 询价单提交 + 商家报价后台 + 状态机 + 邮件通知
 - 第 4 周：客户注册/审核/等级价 + 阶梯价 + MOQ
 - 第 5 周：多语言 + SEO（sitemap/schema/预渲染）+ 内容页
 - 第 6 周：CatalogHound 同步、Docker 发布、README 双语、演示站
 
-## 路线图扩展（2026-12-22 用户批准写入）
+## 路线图扩展（2026-12-22 用户批准写入，八项均已实现）
 
 ### v1.x
 1. **WhatsApp 入口**：产品页"WhatsApp 询价"按钮（链接跳转版）+ 询价单同步到 WhatsApp，B2B 买家主战场，转化高于邮件。

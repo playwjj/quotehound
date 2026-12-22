@@ -37,8 +37,8 @@ that does the whole loop:
 ## Features
 
 ### Storefront
-- Product catalog: category tree, attribute filters, search, detail pages with
-  spec tables, tier pricing or "request a quote" button
+- Product catalog: category tree, attribute and price filters, search, detail
+  pages with spec tables, tier pricing or "request a quote" button
 - Inquiry basket with MOQ validation, delivery terms and notes
 - Sample requests; WhatsApp button (opens a chat, no API account needed)
 - Live chat with [ChatHound](https://github.com/playwjj/chathound); agents see the
@@ -175,7 +175,17 @@ to `main`.
 
 ## Roadmap
 
-v1, v1.x and v2 of the plan are implemented. See [docs/plan.md](docs/plan.md).
+The original plan (v1, v1.x, v2) is implemented, except for the demo site. Added
+since, in 0.4 to 0.6: email confirmation, two-factor authentication, CSV import
+and export, backup scripts, counter-offers, quotation views, order status and an
+English admin.
+
+Not done, no date set:
+- Public demo site
+- Image storage on S3/R2 (images are stored on the local disk)
+
+[docs/plan.md](docs/plan.md) (in Chinese) is kept as a record of the decisions;
+[CHANGELOG.md](CHANGELOG.md) lists what each release contains.
 
 ## License
 
