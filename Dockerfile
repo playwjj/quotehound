@@ -26,6 +26,7 @@ COPY --from=build /app/apps/admin/dist ./apps/admin/dist
 COPY --from=build /app/apps/storefront/.output ./apps/storefront/.output
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 COPY docker/entrypoint.sh ./entrypoint.sh
+COPY docker/serve-admin.mjs ./docker/serve-admin.mjs
 RUN chmod +x entrypoint.sh
 # 3000 storefront, 3001 api, 5173 admin static (serve via reverse proxy in prod)
 EXPOSE 3000 3001 5173
