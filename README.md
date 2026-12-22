@@ -1,7 +1,8 @@
 # QuoteHound
 
-Self-hosted B2B website system: product catalog, inquiry basket, quotations,
-proforma invoices and payment tracking — **no online checkout, built for wholesale**.
+Self-hosted B2B platform for a single enterprise: product catalog, inquiry basket,
+quotations, proforma invoices and payment tracking — **no online checkout, built
+for wholesale operations management**.
 
 [中文说明](README.zh-CN.md) · [Plan / 策划案](docs/plan.md) · [Architecture](docs/architecture.md)
 
@@ -9,6 +10,16 @@ proforma invoices and payment tracking — **no online checkout, built for whole
 > implementation has not started yet.
 
 ## Why
+
+QuoteHound is **not a marketplace**. Platforms like Alibaba or Made-in-China are
+multi-seller marketplaces that sell traffic and leads; the enterprise rents a
+storefront and owns neither the customers nor the data.
+
+QuoteHound is the opposite: a B2B platform an enterprise runs for itself, to manage
+its own wholesale business end to end — its catalog, its customers and tiers, its
+price lists, inquiries, quotations, invoices and payment status — on its own
+server, with its own data. Think of it as a lightweight trade-operations system
+with a public catalog front, not a shop in someone else's mall.
 
 B2B sellers — factories, wholesalers, cross-border traders — don't need a shopping
 cart. They need a fast product showcase site where buyers browse a catalog, collect
