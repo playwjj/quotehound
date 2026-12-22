@@ -131,7 +131,16 @@
     "credit": "Sample fee credit",
     "sample": "Sample order",
     "whatsapp": "Send to us on WhatsApp",
-    "whatsappText": "Hello, about my inquiry {n}:"
+    "whatsappText": "Hello, about my inquiry {n}:",
+    "counter": "Propose changes",
+    "counterAgain": "Change your proposal",
+    "counterHelp": "Enter the prices or quantities you have in mind. Leave the rest as it is. We will answer with a new version of the quotation.",
+    "targetPrice": "Target price ({currency})",
+    "counterNote": "Message (optional)",
+    "counterSend": "Send proposal",
+    "badPrice": "Enter prices as numbers above zero with a point for decimals, for example 1.25.",
+    "yourProposal": "Your proposal",
+    "counteredText": "We received your proposal and will answer with a new version. You can still accept the current quotation."
   },
   "status": {
     "pending": "Awaiting quotation",
@@ -213,6 +222,7 @@
     "variant_required": "Choose an option for every item.",
     "below_moq": "An item is below its minimum order quantity.",
     "no_sample": "Samples of this product are not offered.",
-    "mail_off": "This site cannot send email at the moment. Please contact us."
+    "mail_off": "This site cannot send email at the moment. Please contact us.",
+    "counter_empty": "Change a price or quantity, or write a message."
   }
 }

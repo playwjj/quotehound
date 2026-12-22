@@ -36,7 +36,7 @@ void load();
     <el-table-column label="客户" min-width="200"><template #default="{ row }">{{ row.company || row.email }}<div class="muted">{{ [row.company && row.email, row.country].filter(Boolean).join(' · ') }}</div></template></el-table-column>
     <el-table-column prop="lineCount" label="品项" width="70" align="right" />
     <el-table-column label="金额" width="150" align="right"><template #default="{ row }">{{ row.total ? formatMoney(row.total, row.currency) : '—' }}</template></el-table-column>
-    <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="QUOTE[row.status]![1]">{{ QUOTE[row.status]![0] }}</el-tag></template></el-table-column>
+    <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag v-if="row.countered && row.status === 'quoted'" type="danger">客户还价</el-tag><el-tag v-else :type="QUOTE[row.status]![1]">{{ QUOTE[row.status]![0] }}</el-tag><div v-if="row.status === 'quoted' && row.viewCount" class="muted">已看 {{ row.viewCount }} 次</div></template></el-table-column>
     <el-table-column label="付款" width="150"><template #default="{ row }"><template v-if="row.paymentStatus"><el-tag :type="PAYMENT[row.paymentStatus]![1]">{{ PAYMENT[row.paymentStatus]![0] }}</el-tag> <el-tag v-if="row.overdue" type="danger">逾期</el-tag></template></template></el-table-column>
     <el-table-column label="提交时间" width="170"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column>
   </el-table>

@@ -6,6 +6,27 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Added
+- Buyers can answer a quotation with a counter-offer: other prices or
+  quantities, a message, or both. The quotation stays as it is until staff send
+  a new version; one click fills that version with the buyer's figures. Open
+  counter-offers are listed under "follow up".
+- The admin shows how often and when the buyer opened the current version of a
+  quotation. Reloads within 30 minutes, signed-in staff and most mail scanners do
+  not count. Visits before this release were not recorded.
+- Copy an earlier quotation into a new draft for repeat orders.
+
+### Changed
+- Error messages in the admin are in Chinese.
+
+### Security
+- The keys for two-step sign-in are encrypted in the database, with
+  `SECRET_KEY` or else a random key in `secret.key` in the data folder.
+  Existing ones are converted during the upgrade. Restore the database and the
+  data folder together, or those accounts have to be reset.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

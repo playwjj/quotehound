@@ -2,13 +2,13 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { sql, type Selectable } from 'kysely';
 import {
   compareMoney, computeTotals, formatMoney, subMoney,
-  type Change, type QuoteKind, type SampleCredit, type AdminQuote, type AdminQuoteSummary, type BuyerQuote, type Locale, type Money, type Page, type QuoteEventView, type QuoteLineView, type QuoteStatus, type QuoteSummary,
+  type Change, type QuoteKind, type SampleCredit, type AdminQuote, type AdminQuoteSummary, type BuyerQuote, type CounterOffer, type Locale, type Money, type Page, type QuoteEventView, type QuoteLineView, type QuoteStatus, type QuoteSummary,
 } from '@quotehound/shared';
 import { fromUnits, INCOTERMS, STANDARD_TIER, toUnits, type PriceHistory } from '@quotehound/shared';
 import { diff, noteChanges } from '../auth/audit';
 import { tierOf, type Customer } from '../auth/sessions';
 import { canSeePrice, CatalogService } from '../catalog/catalog.service';
-import { asLocale, escapeLike, newToken, nextNumber, parseJson, toJson, today, translated } from '../common/util';
+import { addDays, asLocale, escapeLike, newToken, nextNumber, parseJson, toJson, today, translated } from '../common/util';
 import { DB, type Db, type Executor, type ProductsTable, type QuoteLinesTable, type QuoteRequestsTable } from '../db/database';
 import { env } from '../env';
 import { addEvent, buyerUrl, InvoicesService } from '../invoices/invoices.service';
@@ -18,6 +18,10 @@ import { priceAt, priceKey, PricingService } from '../pricing/pricing.service';
 import { SettingsService } from '../settings/settings.service';
 
 type QuoteRow = Selectable<QuoteRequestsTable>;
+/** As stored; counts only while the quotation is still at `revision`. */
+type StoredOffer = CounterOffer & { revision: number };
+/** Reloads and quick returns within this time are one visit. */
+const VISIT_MS = 30 * 60_000;
 type LineRow = Selectable<QuoteLinesTable>;
 
 export interface InquiryInput {
@@ -289,6 +293,11 @@ export class QuotesService {
     };
   }
 
+  private offer(q: QuoteRow): CounterOffer | null {
+    const o = parseJson<StoredOffer | null>(q.counter_offer, null);
+    return o && o.revision === q.revision && (q.status === 'quoted' || q.status === 'expired') ? { at: o.at, note: o.note, lines: o.lines } : null;
+  }
+
   /** `draft` also shows prices the merchant saved but has not sent. */
   private async view(q: QuoteRow, draft: boolean): Promise<BuyerQuote> {
     const [lines, invoices] = await Promise.all([
@@ -308,6 +317,7 @@ export class QuotesService {
           }
         : null,
       invoices,
+      counter: this.offer(q),
     };
   }
 
@@ -336,12 +346,14 @@ export class QuotesService {
   async adminView(id: number): Promise<AdminQuote> {
     await this.expireDue();
     const q = await this.row(id);
-    const [view, customer, events, adminInvoices, sample] = await Promise.all([
+    const numberOf = (x: number | null) => (x ? this.db.selectFrom('quote_requests').select(['id', 'number']).where('id', '=', x).executeTakeFirst() : undefined);
+    const [view, customer, events, adminInvoices, sample, copied] = await Promise.all([
       this.view(q, true),
       q.customer_id ? this.db.selectFrom('customers').selectAll().where('id', '=', q.customer_id).executeTakeFirst() : undefined,
       this.db.selectFrom('quote_events').selectAll().where('quote_request_id', '=', id).orderBy('id').execute(),
       this.invoices.forQuotes([id]),
-      q.sample_quote_id ? this.db.selectFrom('quote_requests').select(['id', 'number']).where('id', '=', q.sample_quote_id).executeTakeFirst() : undefined,
+      numberOf(q.sample_quote_id),
+      numberOf(q.copied_from_id),
     ]);
     return {
       ...view,
@@ -350,19 +362,22 @@ export class QuotesService {
         customerId: q.customer_id, tier: customer ? tierOf(customer) : STANDARD_TIER, taxExempt: !!customer?.tax_exempt,
         email: q.guest_email ?? '', name: q.guest_name, company: q.guest_company, country: q.guest_country, phone: q.guest_phone,
       },
-      locale: asLocale(q.locale), internalNote: q.internal_note, followUpOn: q.follow_up_on, followUpNote: q.follow_up_note, sampleQuote: sample ?? null, sourcePage: q.source_page, referrer: q.referrer,
+      locale: asLocale(q.locale), internalNote: q.internal_note, followUpOn: q.follow_up_on, followUpNote: q.follow_up_note, sampleQuote: sample ?? null, copiedFrom: copied ?? null,
+      views: { count: q.view_count, firstAt: q.first_viewed_at?.toISOString() ?? null, lastAt: q.last_viewed_at?.toISOString() ?? null }, sourcePage: q.source_page, referrer: q.referrer,
       utm: parseJson<Record<string, string> | null>(q.utm, null), buyerUrl: buyerUrl(q),
       events: events.map((e): QuoteEventView => ({ id: e.id, actor: e.actor, admin: e.admin_name, type: e.type, data: parseJson<Record<string, unknown> | null>(e.data, null), createdAt: e.created_at.toISOString() })),
       adminInvoices,
     };
   }
 
-  async list(q: { page: number; pageSize: number; q?: string; status?: QuoteStatus; customerId?: number; kind?: QuoteKind; view?: 'followup' }): Promise<Page<AdminQuoteSummary>> {
+  async list(q: { page: number; pageSize: number; q?: string; status?: QuoteStatus; customerId?: number; kind?: QuoteKind; view?: 'followup'; sentOnly?: boolean }): Promise<Page<AdminQuoteSummary>> {
     await this.expireDue();
     let query = this.db.selectFrom('quote_requests as q');
     if (q.status) query = query.where('q.status', '=', q.status);
     if (q.kind) query = query.where('q.kind', '=', q.kind);
     if (q.view) query = query.where(await this.needsFollowUp());
+    // A copy is the merchant's own preparation until it is sent.
+    if (q.sentOnly) query = query.where((eb) => eb.or([eb('q.copied_from_id', 'is', null), eb('q.revision', '>', 0)]));
     if (q.customerId) query = query.where('q.customer_id', '=', q.customerId);
     if (q.q) {
       const like = `%${escapeLike(q.q)}%`;
@@ -385,7 +400,7 @@ export class QuotesService {
         return {
           id: r.id, kind: r.kind, number: r.number, token: r.access_token, status: r.status, createdAt: r.created_at.toISOString(), currency: r.currency, total: r.total_amount,
           lineCount: Number(r.n), validUntil: r.valid_until, paymentStatus: pi?.paymentStatus ?? null, overdue: pi?.overdue ?? false,
-          email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on,
+          email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on, countered: !!this.offer(r), viewCount: r.view_count,
         };
       }),
       page: q.page, pageSize: q.pageSize, total: Number(count.n),
@@ -401,10 +416,10 @@ export class QuotesService {
 
   /** A customer's own list; a draft total is not theirs to see yet. */
   async forCustomer(customerId: number, page: number, pageSize: number): Promise<Page<QuoteSummary>> {
-    const list = await this.list({ page, pageSize, customerId });
+    const list = await this.list({ page, pageSize, customerId, sentOnly: true });
     return {
       ...list,
-      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
+      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, viewCount: _v, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
     };
   }
 
@@ -471,7 +486,7 @@ export class QuotesService {
         .updateTable('quote_requests')
         .set({
           ...header, subtotal_amount: totals.subtotal, tax_amount: totals.tax, sample_quote_id: input.sampleQuoteId, internal_note: input.internalNote,
-          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), reminded_quoted_at: null } : {}),
+          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), reminded_quoted_at: null, counter_offer: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
         })
         .where('id', '=', id)
         .execute();
@@ -548,7 +563,8 @@ export class QuotesService {
     return () => sql<boolean>`(
       ${pending ? sql`(q.status = 'pending' AND q.created_at <= ${pending}) OR` : sql``}
       ${quoted ? sql`(q.status = 'quoted' AND q.quoted_at <= ${quoted}) OR` : sql``}
-      q.follow_up_on <= ${now}
+      (q.status = 'quoted' AND q.counter_offer IS NOT NULL)
+      OR q.follow_up_on <= ${now}
       OR EXISTS (
         SELECT 1 FROM invoices i JOIN payment_terms t ON t.invoice_id = i.id
         WHERE i.quote_request_id = q.id AND i.status = 'issued' AND t.status <> 'paid' AND t.due_date < ${now}
@@ -582,7 +598,7 @@ export class QuotesService {
     const lines = rows.map((q): [string, string] => {
       const why = q.follow_up_on && q.follow_up_on <= now && !q.reminded_follow_up_on
         ? `跟进 / Follow up${q.follow_up_note ? `: ${q.follow_up_note}` : ''}`
-        : q.status === 'pending' ? '尚未报价 / Not quoted yet' : '客户未回复 / No answer yet';
+        : q.status === 'pending' ? '尚未报价 / Not quoted yet' : this.offer(q) ? '客户已还价，待回复 / Counter-offer to answer' : '客户未回复 / No answer yet';
       return [q.number, `${q.guest_company ?? q.guest_email ?? ''} · ${why}`];
     });
     const heading = `${rows.length} 张询价单需要跟进 / Quotations to follow up: ${rows.length}`;
@@ -620,6 +636,85 @@ export class QuotesService {
     await this.close(q.id, answer, 'customer', revision, reason);
   }
 
+  /**
+   * The buyer proposes other quantities or prices. The quotation stays open: they can still accept it,
+   * and only a new revision from the merchant changes it. A second offer replaces the first.
+   */
+  async counter(token: string, input: { revision: number; note: string | null; lines: Array<{ lineId: number; qty: number; unitPrice: Money }> }): Promise<void> {
+    const { id } = await this.byToken(token);
+    const site = await this.settings.site();
+    await this.db.transaction().execute(async (trx) => {
+      const q = await this.lock(trx, id);
+      if (q.status !== 'quoted') throw new ConflictException({ message: `This quotation is ${q.status} and can no longer be answered`, code: 'not_open' });
+      if (input.revision !== q.revision) throw new ConflictException({ message: 'The quotation was updated; please review the new version', code: 'revised' });
+      const lines = await trx.selectFrom('quote_lines').selectAll().where('quote_request_id', '=', id).orderBy('sort_order').execute();
+      const wanted = new Map(input.lines.map((l) => [l.lineId, l]));
+      if (wanted.size !== input.lines.length || input.lines.some((l) => !lines.some((x) => x.id === l.lineId))) throw new BadRequestException('A line does not belong to this quotation');
+      const offer: StoredOffer = {
+        revision: q.revision, at: new Date().toISOString(), note: input.note,
+        lines: lines.map((l) => ({ lineId: l.id, qty: wanted.get(l.id)?.qty ?? l.qty, unitPrice: wanted.get(l.id)?.unitPrice ?? l.quoted_unit_price! })),
+      };
+      const changes = lines.flatMap((l, i) => diff(l, { qty: offer.lines[i]!.qty, quoted_unit_price: offer.lines[i]!.unitPrice }, [l.product_name, l.variant_name].filter(Boolean).join(' / ')));
+      if (!changes.length && !input.note) throw new BadRequestException({ message: 'Change a price or quantity, or write a message', code: 'counter_empty' });
+      await trx.updateTable('quote_requests').set({ counter_offer: toJson(offer) }).where('id', '=', id).execute();
+      await addEvent(trx, id, 'customer', 'countered', { revision: q.revision, ...(input.note ? { reason: input.note } : {}), ...(changes.length ? { changes } : {}) });
+      const heading = `客户还价 / Counter-offer: ${q.number}`;
+      const text = (c: Change) => `${c.item} · ${c.field === 'qty' ? '数量 / Qty' : `单价 / Price (${q.currency})`}: ${c.from} → ${c.to}`;
+      await this.mail.queue(trx, {
+        to: site.notifyEmail, replyTo: q.guest_email, subject: `${heading} (${q.guest_company ?? q.guest_email ?? ''})`,
+        html: layout({ siteName: site.siteName, heading, paragraphs: [changes.map(text).join('\n'), input.note ?? ''], rows: [['Buyer', q.guest_company ?? q.guest_email ?? '']], button: { label: '去处理 / Answer', url: `${env.appUrl}/admin/quotes/${id}` } }),
+      });
+    });
+  }
+
+  /** The buyer's browser shows the open quotation. Sent by the page itself, so link previews and mail scanners do not count. */
+  async seen(token: string, revision: number): Promise<void> {
+    const { id } = await this.byToken(token);
+    await this.db.transaction().execute(async (trx) => {
+      const q = await this.lock(trx, id);
+      if (q.status !== 'quoted' || q.revision !== revision) return;
+      const now = new Date();
+      if (q.last_viewed_at && now.getTime() - q.last_viewed_at.getTime() < VISIT_MS) return;
+      await trx.updateTable('quote_requests').set({ view_count: q.view_count + 1, first_viewed_at: q.first_viewed_at ?? now, last_viewed_at: now }).where('id', '=', id).execute();
+      if (!q.view_count) await addEvent(trx, id, 'customer', 'viewed', { revision });
+    });
+  }
+
+  /** A new draft for the same buyer with the same lines and prices, for repeat orders. Sample credits are not repeated. */
+  async copy(id: number): Promise<number> {
+    const site = await this.settings.site();
+    return this.db.transaction().execute(async (trx) => {
+      const q = await this.lock(trx, id);
+      const lines = await trx.selectFrom('quote_lines').selectAll().where('quote_request_id', '=', id).orderBy('sort_order').execute();
+      const totals = computeTotals({
+        currency: q.currency, taxInclusive: !!q.tax_inclusive, discount: q.discount_amount, freight: q.freight_amount, duty: q.duty_amount, credit: null,
+        lines: lines.map((l) => ({ qty: l.qty, unitPrice: l.quoted_unit_price ?? '0', discount: l.quoted_unit_price === null ? '0' : l.line_discount_amount, taxRate: l.tax_rate })),
+      });
+      const day = today(site.timezone);
+      const number = await nextNumber(trx, 'Q', day.slice(0, 4));
+      const r = await trx
+        .insertInto('quote_requests')
+        .values({
+          number, kind: q.kind, customer_id: q.customer_id, guest_email: q.guest_email, guest_name: q.guest_name, guest_company: q.guest_company, guest_country: q.guest_country, guest_phone: q.guest_phone,
+          access_token: newToken(), currency: q.currency, incoterm: q.incoterm, destination: q.destination, delivery_request: null, tax_inclusive: q.tax_inclusive,
+          freight_amount: totals.freight, duty_amount: totals.duty, subtotal_amount: totals.subtotal, discount_amount: totals.discount, tax_amount: totals.tax,
+          total_amount: lines.every((l) => l.quoted_unit_price !== null) ? totals.total : null, valid_until: addDays(day, 14),
+          note: null, seller_note: q.seller_note, internal_note: null, source_page: null, referrer: null, utm: null, locale: q.locale, copied_from_id: q.id,
+        })
+        .executeTakeFirstOrThrow();
+      const copyId = Number(r.insertId);
+      await trx
+        .insertInto('quote_lines')
+        .values(lines.map((l, i) => ({
+          quote_request_id: copyId, product_id: l.product_id, variant_id: l.variant_id, product_name: l.product_name, variant_name: l.variant_name, sku: l.sku, qty: l.qty, unit: l.unit,
+          inquiry_unit_price: null, quoted_unit_price: l.quoted_unit_price, tax_rate: l.tax_rate, line_discount_amount: l.line_discount_amount, note: l.note, amount: l.quoted_unit_price === null ? null : totals.lines[i]!.amount, sort_order: i,
+        })))
+        .execute();
+      await addEvent(trx, copyId, 'merchant', 'copied', { number: q.number });
+      return copyId;
+    });
+  }
+
   /** Merchant records an answer received by phone or email, or turns an inquiry down. */
   async mark(id: number, answer: 'accepted' | 'declined', reason: string | null): Promise<void> {
     await this.expireDue();
@@ -635,7 +730,7 @@ export class QuotesService {
       if (revision !== null && revision !== q.revision) {
         throw new ConflictException({ message: 'The quotation was updated; please review the new version', code: 'revised' });
       }
-      await trx.updateTable('quote_requests').set({ status: answer }).where('id', '=', id).execute();
+      await trx.updateTable('quote_requests').set({ status: answer, counter_offer: null }).where('id', '=', id).execute();
       await addEvent(trx, id, actor, answer, { ...(reason ? { reason } : {}), ...(q.total_amount && !turnDown ? { total: formatMoney(q.total_amount, q.currency) } : {}) });
       if (actor === 'customer') {
         const heading = answer === 'accepted' ? `报价已接受 / Quotation accepted: ${q.number}` : `报价被拒绝 / Quotation declined: ${q.number}`;

@@ -32,6 +32,8 @@ export class DashboardController {
       await this.db
         .selectFrom('quote_requests')
         .select(['kind', 'status', 'revision', 'currency', 'total_amount', 'guest_email', 'guest_company', 'customer_id', 'created_at'])
+        // A copy counts once it was sent; until then it is the merchant's own preparation.
+        .where((eb) => eb.or([eb('copied_from_id', 'is', null), eb('revision', '>', 0)]))
         // A day of margin on the UTC column; the merchant's calendar decides below.
         .where('created_at', '>=', new Date(`${addDays(before, -1)}T00:00:00Z`))
         .orderBy('id')

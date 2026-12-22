@@ -55,7 +55,7 @@ export class ChatController {
     const base = this.db.selectFrom('quote_requests').select(['number', 'status']);
     const [open, own] = await Promise.all([
       token ? base.where('access_token', '=', token).execute() : [],
-      me ? base.where('customer_id', '=', me.id).orderBy('id', 'desc').limit(5).execute() : [],
+      me ? base.where('customer_id', '=', me.id).where((eb) => eb.or([eb('copied_from_id', 'is', null), eb('revision', '>', 0)])).orderBy('id', 'desc').limit(5).execute() : [],
     ]);
     const all = new Map([...open, ...own].map((x) => [x.number, `${x.number} (${x.status})`]));
     return [...all.values()].slice(0, 5).join(', ');

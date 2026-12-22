@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toUnits, whatsappUrl, type BuyerQuote } from '@quotehound/shared';
+import { isMoney, toUnits, whatsappUrl, type BuyerQuote } from '@quotehound/shared';
 const { t, locale } = useI18n();
 const route = useRoute();
 const api = useApi();
@@ -8,12 +8,12 @@ const { money, qty: number, date } = useFormat();
 const token = encodeURIComponent(String(route.params.token));
 const data = await usePage(`quote-${token}`, () => api<BuyerQuote>(`/api/quotes/${token}`));
 const q = computed(() => data.value!);
-const mode = ref<'view' | 'accept' | 'decline'>('view');
+const mode = ref<'view' | 'accept' | 'decline' | 'counter'>('view');
 const reason = ref('');
 const busy = ref(false);
 const error = ref('');
 
-const text = computed(() => (q.value.status === 'accepted' && q.value.invoices.length ? t('quote.acceptedInvoiced') : t(`quote.${q.value.status}Text`)));
+const text = computed(() => (q.value.status === 'quoted' && q.value.counter ? t('quote.counteredText') : q.value.status === 'accepted' && q.value.invoices.length ? t('quote.acceptedInvoiced') : t(`quote.${q.value.status}Text`)));
 const used = (v: string | undefined) => !!v && toUnits(v) > 0n;
 const hasDiscount = computed(() => q.value.lines.some((l) => used(l.discount)));
 const hasTax = computed(() => q.value.lines.some((l) => used(l.taxRate)));
@@ -40,6 +40,50 @@ const whatsapp = computed(() => whatsappUrl(site.value?.whatsapp, [
   ...q.value.lines.slice(0, 15).map((l) => `- ${[l.productName, l.variantName].filter(Boolean).join(' / ')} × ${l.qty} ${l.unit}`),
   config.public.appUrl + route.path,
 ].join('\n')));
+
+const price = (v: string | null) => (v ?? '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+/** What was already proposed, else the quotation as it stands. */
+const wish = reactive({ note: '', lines: [] as Array<{ lineId: number; name: string; unit: string; qty: number | ''; unitPrice: string }> });
+function openCounter() {
+  const old = q.value.counter;
+  wish.note = old?.note ?? '';
+  wish.lines = q.value.lines.map((l) => {
+    const o = old?.lines.find((x) => x.lineId === l.id);
+    return { lineId: l.id, name: [l.productName, l.variantName].filter(Boolean).join(' / '), unit: l.unit, qty: o?.qty ?? l.qty, unitPrice: price(o?.unitPrice ?? l.quotedUnitPrice) };
+  });
+  error.value = '';
+  mode.value = 'counter';
+}
+const proposed = computed(() => (q.value.counter?.lines ?? []).flatMap((o) => {
+  const l = q.value.lines.find((x) => x.id === o.lineId);
+  return l && (l.qty !== o.qty || price(l.quotedUnitPrice) !== price(o.unitPrice)) ? [{ ...o, name: [l.productName, l.variantName].filter(Boolean).join(' / '), unit: l.unit }] : [];
+}));
+async function sendCounter() {
+  if (wish.lines.some((l) => !isMoney(l.unitPrice.trim()) || toUnits(l.unitPrice.trim()) <= 0n)) return void (error.value = t('quote.badPrice'));
+  busy.value = true;
+  error.value = '';
+  try {
+    data.value = await api<BuyerQuote>(`/api/quotes/${token}/counter`, {
+      method: 'POST', body: { revision: q.value.revision, note: wish.note, lines: wish.lines.map((l) => ({ lineId: l.lineId, qty: l.qty, unitPrice: l.unitPrice.trim() })) },
+    });
+    mode.value = 'view';
+  } catch (e) {
+    error.value = errorText(e);
+    const code = (e as { data?: { code?: string } }).data?.code;
+    // The quotation moved on; otherwise keep what was typed.
+    if (code === 'revised' || code === 'not_open') {
+      data.value = await api<BuyerQuote>(`/api/quotes/${token}`).catch(() => data.value);
+      mode.value = 'view';
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+// Tells the seller that the quotation was opened. Only from a browser, so mail scanners do not count unless they run scripts.
+const seen = () => q.value.status === 'quoted' && void api(`/api/quotes/${token}/seen`, { method: 'POST', body: { revision: q.value.revision } }).catch(() => {});
+onMounted(seen);
+watch(() => q.value.revision, seen);
 
 async function answer(action: 'accept' | 'decline') {
   busy.value = true;
@@ -73,7 +117,7 @@ useHead({
       <div class="flex items-center gap-2"><span v-if="q.kind === 'sample'" class="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium">{{ t('quote.sample') }}</span><StatusBadge :status="q.status" /></div>
     </header>
     <p class="text-slate-700">{{ text }}</p>
-    <p v-if="error" role="alert" class="notice">{{ error }}</p>
+    <p v-if="error && mode !== 'counter'" role="alert" class="notice">{{ error }}</p>
 
     <div class="card overflow-x-auto">
       <table class="w-full min-w-[560px] text-sm">
@@ -112,11 +156,33 @@ useHead({
       <div v-if="q.note"><dt class="text-slate-500">{{ t('quote.yourNote') }}</dt><dd class="whitespace-pre-line">{{ q.note }}</dd></div>
     </dl>
 
+    <section v-if="q.counter" class="card p-5">
+      <h2 class="font-semibold">{{ t('quote.yourProposal') }} <span class="text-sm font-normal text-slate-500">{{ date(q.counter.at) }}</span></h2>
+      <ul v-if="proposed.length" class="mt-2 space-y-1 text-sm tabular-nums">
+        <li v-for="l in proposed" :key="l.lineId">{{ l.name }}: {{ number(l.qty) }} {{ l.unit }} × {{ money(l.unitPrice, q.currency) }}</li>
+      </ul>
+      <p v-if="q.counter.note" class="mt-2 whitespace-pre-line text-sm">{{ q.counter.note }}</p>
+    </section>
+
     <section v-if="q.status === 'quoted' && q.totals" class="card p-5">
       <div v-if="mode === 'view'" class="flex flex-wrap gap-3">
         <button class="btn" @click="mode = 'accept'">{{ t('quote.accept') }}</button>
+        <button class="btn-ghost" @click="openCounter">{{ t(q.counter ? 'quote.counterAgain' : 'quote.counter') }}</button>
         <button class="btn-ghost" @click="mode = 'decline'">{{ t('quote.decline') }}</button>
       </div>
+      <form v-else-if="mode === 'counter'" @submit.prevent="sendCounter" @input="error = ''">
+        <h2 class="font-semibold">{{ t('quote.counter') }}</h2>
+        <p class="mt-1 text-sm text-slate-600">{{ t('quote.counterHelp') }}</p>
+        <fieldset v-for="l in wish.lines" :key="l.lineId" class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-[1fr_9rem_9rem]">
+          <legend class="sr-only">{{ l.name }}</legend>
+          <span class="col-span-2 self-center font-medium sm:col-span-1" aria-hidden="true">{{ l.name }}</span>
+          <label class="text-sm">{{ t('quote.qty') }} ({{ l.unit }})<input v-model.number="l.qty" type="number" min="1" step="1" required class="field mt-1 tabular-nums"></label>
+          <label class="text-sm">{{ t('quote.targetPrice', { currency: q.currency }) }}<input v-model="l.unitPrice" inputmode="decimal" required maxlength="20" class="field mt-1 tabular-nums"></label>
+        </fieldset>
+        <label class="mt-4 block text-sm font-medium">{{ t('quote.counterNote') }}<textarea v-model="wish.note" rows="2" maxlength="1000" class="field mt-1" /></label>
+        <p v-if="error" role="alert" class="notice mt-4">{{ error }}</p>
+        <div class="mt-4 flex gap-3"><button class="btn" :disabled="busy">{{ t('quote.counterSend') }}</button><button type="button" class="btn-ghost" @click="mode = 'view'; error = ''">{{ t('quote.back') }}</button></div>
+      </form>
       <div v-else-if="mode === 'accept'">
         <p class="font-medium">{{ t('quote.confirmAccept', { total: money(q.totals.total, q.currency) }) }}</p>
         <div class="mt-4 flex gap-3"><button class="btn" :disabled="busy" @click="answer('accept')">{{ t('quote.accept') }}</button><button class="btn-ghost" @click="mode = 'view'">{{ t('quote.back') }}</button></div>

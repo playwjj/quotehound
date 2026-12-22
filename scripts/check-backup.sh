@@ -37,4 +37,8 @@ while IFS= read -r path; do
 done < <(sql -e "SELECT CONCAT('files/', path) FROM media WHERE kind = 'file'
   UNION ALL SELECT CONCAT('media/', m.path, '/w', s.w, '.webp') FROM media m, JSON_TABLE(m.widths, '\$[*]' COLUMNS (w INT PATH '\$')) s WHERE m.kind = 'image'")
 [[ $missing -eq 0 ]] || { echo "$missing files are missing from $data" >&2; exit 1; }
+# Not an error: with SECRET_KEY set in .env there is no key file.
+if [[ $(sql -e "SELECT COUNT(*) FROM admins WHERE totp_secret LIKE 'v1.%'" 2> /dev/null || true) -gt 0 ]] && ! grep -qxF secret.key "$files"; then
+  echo "Note: no secret.key in $data. Keep SECRET_KEY from .env with your backups, or accounts with two-step sign-in must be reset after restoring."
+fi
 echo "OK: the backup can be restored and all files are there"

@@ -1,6 +1,7 @@
 import { ElMessage } from 'element-plus';
 import { reactive } from 'vue';
 import type { Role } from '@quotehound/shared';
+import { errorText } from './errors';
 
 export interface Admin { id: number; email: string; name: string; role: Role; twoFactor: boolean }
 export const session = reactive<{ admin: Admin | null; needsSetup: boolean; loaded: boolean }>({ admin: null, needsSetup: false, loaded: false });
@@ -18,8 +19,6 @@ export class ApiError extends Error {
     super(message);
   }
 }
-
-const MESSAGES: Record<string, string> = { two_factor: '请输入验证器 App 中的 6 位验证码', two_factor_wrong: '验证码不正确或已使用过。请等待下一个验证码，并确认手机时间准确。' };
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const form = body instanceof FormData;
@@ -39,7 +38,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       session.admin = null;
       location.reload(); // the router sends us to the login page
     }
-    throw new ApiError(res.status, (data?.code && MESSAGES[data.code]) ?? data?.message ?? `请求失败（HTTP ${res.status}）`, data?.code);
+    throw new ApiError(res.status, typeof data?.message === 'string' ? errorText(data.message) : `请求失败（HTTP ${res.status}）`, data?.code);
   }
   return data as T;
 }

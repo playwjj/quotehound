@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { INCOTERMS, QUOTE_STATUSES } from '@quotehound/shared';
-import { AdminGuard, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
+import { AdminGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
 import { Roles } from '../auth/roles';
 import { f, RateLimiter, zod } from '../common/http';
 import { asLocale } from '../common/util';
@@ -38,6 +38,12 @@ const InquiryBody = z.preprocess((v) => {
   return { ...b, name: b.name ?? b.contactName, company: b.company ?? b.companyName };
 }, InquiryFields);
 const AnswerBody = z.object({ revision: z.number().int().min(1), reason: f.optionalText(1000) });
+const CounterBody = z.object({
+  revision: z.number().int().min(1),
+  note: f.optionalText(1000),
+  lines: z.array(z.object({ lineId: f.id, qty, unitPrice: f.money.refine((v) => Number(v) > 0, 'must be greater than zero') })).max(200),
+});
+const SeenBody = z.object({ revision: z.number().int().min(0) });
 const MarkBody = z.object({ answer: z.enum(['accepted', 'declined']), reason: f.optionalText(1000) });
 const QuoteBody = z.object({
   currency: f.currency,
@@ -86,6 +92,7 @@ export class BuyerQuotesController {
     private readonly invoices: InvoicesService,
     private readonly pdf: PdfService,
     private readonly limiter: RateLimiter,
+    private readonly sessions: Sessions,
   ) {}
 
   @Post('inquiries')
@@ -112,6 +119,22 @@ export class BuyerQuotesController {
   async decline(@Param('token') token: string, @Body(zod(AnswerBody)) b: z.output<typeof AnswerBody>) {
     await this.quotes.respond(token, 'declined', b.revision, b.reason);
     return this.quotes.buyerView(token);
+  }
+
+  @Post('quotes/:token/counter')
+  @HttpCode(200)
+  async counter(@Param('token') token: string, @Body(zod(CounterBody)) b: z.output<typeof CounterBody>) {
+    this.limiter.take(`counter:${token}`, 10, 60);
+    await this.quotes.counter(token, b);
+    return this.quotes.buyerView(token);
+  }
+
+  @Post('quotes/:token/seen')
+  @HttpCode(200)
+  async seen(@Param('token') token: string, @Body(zod(SeenBody)) b: z.output<typeof SeenBody>, @Req() req: Request) {
+    // Staff checking the buyer's page are not the buyer.
+    if (!(await this.sessions.admin(req))) await this.quotes.seen(token, b.revision);
+    return { ok: true };
   }
 
   @Get('quotes/:token/pdf')
@@ -184,6 +207,12 @@ export class AdminQuotesController {
   async mark(@Param('id', ParseIntPipe) id: number, @Body(zod(MarkBody)) b: z.output<typeof MarkBody>) {
     await this.quotes.mark(id, b.answer, b.reason);
     return this.quotes.adminView(id);
+  }
+
+  @Post(':id/copy')
+  @Roles('sales')
+  async copy(@Param('id', ParseIntPipe) id: number) {
+    return { id: await this.quotes.copy(id) };
   }
 
   @Get(':id/customs-defaults')

@@ -1,4 +1,5 @@
 import { CURRENCIES, INCOTERMS } from '@quotehound/shared';
+import { translate } from './errors';
 
 type Tag = 'primary' | 'success' | 'info' | 'warning' | 'danger';
 export const QUOTE: Record<string, [string, Tag]> = {
@@ -11,7 +12,7 @@ export const PRICE_VISIBILITY: Record<string, string> = { public: '公开价', l
 export const INVOICE: Record<string, string> = { proforma: '形式发票', commercial: '商业发票' };
 export const EVENT: Record<string, string> = {
   submitted: '提交询价', quoted: '发送报价', accepted: '接受报价', declined: '拒绝', expired: '报价过期', invoice_issued: '开具发票', invoice_voided: '作废发票',
-  payment_recorded: '登记收款', payment_removed: '删除收款', due_reminder: '发送到期提醒', overdue_reminder: '发送逾期提醒', draft_saved: '修改报价草稿', email_received: '来信', message_sent: '发送邮件',
+  payment_recorded: '登记收款', payment_removed: '删除收款', due_reminder: '发送到期提醒', overdue_reminder: '发送逾期提醒', draft_saved: '修改报价草稿', email_received: '来信', message_sent: '发送邮件', countered: '还价', viewed: '首次查看报价', copied: '复制自',
 };
 export const ACTOR: Record<string, string> = { customer: '客户', merchant: '商家', system: '系统' };
 export const currencies = [...CURRENCIES];
@@ -32,7 +33,7 @@ export const FIELD: Record<string, string> = {
   email_verified_at: '邮箱已验证', two_factor: '两步验证', import: '导入', mailRetentionDays: '邮件保留天数', auditRetentionDays: '操作记录保留天数',
 };
 const ACTION: Record<string, string> = {
-  'POST auth/login': '登录', 'POST auth/two-factor': '开启两步验证', 'POST auth/two-factor/off': '关闭两步验证', 'DELETE admins/:id/two-factor': '关闭员工的两步验证', 'POST products/import': '导入商品', 'POST price-lists/:id/import': '导入价目表', 'PUT auth/password': '修改密码', 'PUT quotes/:id': '修改报价', 'PUT quotes/:id/internal-note': '修改内部备注', 'PUT quotes/:id/follow-up': '设置跟进', 'POST quotes/:id/mark': '代客户答复',
+  'POST auth/login': '登录', 'POST auth/two-factor': '开启两步验证', 'POST auth/two-factor/off': '关闭两步验证', 'DELETE admins/:id/two-factor': '关闭员工的两步验证', 'POST products/import': '导入商品', 'POST price-lists/:id/import': '导入价目表', 'PUT auth/password': '修改密码', 'PUT quotes/:id': '修改报价', 'PUT quotes/:id/internal-note': '修改内部备注', 'PUT quotes/:id/follow-up': '设置跟进', 'POST quotes/:id/mark': '代客户答复', 'POST quotes/:id/copy': '复制报价单',
   'POST quotes/:id/message': '给客户发邮件', 'POST quotes/:id/ai/reply': 'AI 起草回复', 'POST quotes/:id/ai/prices': 'AI 建议价格', 'POST ai/translate': 'AI 翻译', 'POST invoices/proforma': '开形式发票',
   'POST invoices/commercial': '开商业发票', 'POST invoices/:id/void': '作废发票', 'POST invoices/:id/payments': '登记收款', 'DELETE payments/:id': '删除收款', 'PUT settings': '修改设置', 'PATCH products': '批量修改商品',
   'PUT price-lists/:id/entries': '修改阶梯价', 'POST inbound/:id/convert': '邮件转询价单', 'POST inbound': '粘贴邮件询价', 'POST inbound/check': '收取邮件', 'POST settings/test-email': '发送测试邮件', 'POST cataloghound/sync': '同步 CatalogHound',
@@ -43,19 +44,9 @@ export const actionText = (action: string) => {
   return ACTION[action] ?? `${{ POST: '新增', PUT: '修改', DELETE: '删除' }[method!] ?? method}${OBJECT[path.split('/')[0]!] ?? path}`;
 };
 
-/** The API explains problems in English; these are the ones a CSV file can have. */
+/** Columns of the CSV files. */
 const COLUMN: Record<string, string> = { ...FIELD, category: '分类', name_zh: '中文名称', description_zh: '中文描述', variant: '规格', variant_zh: '规格中文名', variant_sku: '规格 SKU', variant_price: '规格价格', min_qty: '起始数量', unit_price: '单价', discount_pct: '折扣' };
-const PROBLEMS: Array<[RegExp, string]> = [
-  [/^is required for a new product$/, '新商品必须填写'], [/^is required$/, '必须填写'], [/^is too long$|^Too big/, '内容太长'], [/^must be a whole number$/, '必须是整数'], [/^must be at least 1$/, '至少为 1'],
-  [/^must be a non-negative amount.*/, '必须是不小于 0 的数字，最多 4 位小数，不要带货币符号或千分位'], [/^must be a percentage.*/, '必须是 0 到 100 之间的百分数'], [/^Invalid option.*: expected one of (.*)$/, '只能填 $1'],
-  [/^(\d+) products share "(.*)"; change that first$/, '有 $1 个商品的 SKU 都是“$2”，请先改成不同的'], [/^"(.*)" is already on line (\d+); further lines of a product need a variant$/, '“$1”在第 $2 行已经出现；同一商品的后续行要填写规格'],
-  [/^(\d+) categories are called "(.*)"; use the URL name of one$/, '有 $1 个分类都叫“$2”，请改填其中一个的网址别名'], [/^name the variant these cells belong to$/, '填了规格 SKU、中文名或价格，但没有填规格名称'],
-  [/^"(.*)" is not known; variants of this product come from CatalogHound$/, '没有规格“$1”；这个商品的规格由 CatalogHound 维护'], [/^"(.*)" has no variant "(.*)"$/, '“$1”没有规格“$2”'], [/^no product has "(.*)"$/, '找不到 SKU 为“$1”的商品'],
-  [/^"(.*)" is used more than once$/, '有多个商品或规格使用“$1”'], [/^(\d+) appears twice for "(.*)"$/, '“$2”的数量 $1 出现了两次'], [/^"(.*)" appears twice$/, '“$1”出现了两次'],
-  [/^only for price lists in (\w+).*$/, '折扣只能用于 $1 价目表（基准价的币种）'], [/^fill in either unit_price or discount_pct$/, '单价和折扣要填一个，且只能填一个'], [/^at most 20 price breaks per product$/, '每个商品最多 20 档价格'],
-];
 export function importError(message: string): string {
   const [, column, rest] = /^(\w+): (.*)$/s.exec(message) ?? [null, '', message];
-  const hit = PROBLEMS.find(([re]) => re.test(rest!));
-  return `${column ? `${COLUMN[column] ?? column}：` : ''}${hit ? rest!.replace(hit[0], hit[1]) : rest}`;
+  return `${column ? `${COLUMN[column] ?? column}：` : ''}${translate(rest!) ?? rest}`;
 }

@@ -49,7 +49,7 @@ that does the whole loop:
 ### Customers
 - Wholesale registration with email confirmation, merchant approval and customer tiers
 - Tier pricing for approved customers; retail price or quote button before
-- "My inquiries": quote status, accept/decline, payment status
+- "My inquiries": quote status, accept, decline or counter-offer, payment status
 
 ### Merchant admin
 - Product management, or one-way sync from [CatalogHound](https://github.com/playwjj/cataloghound)
@@ -63,6 +63,8 @@ that does the whole loop:
 - Commercial invoices with HS codes and weights for customs
 - Sample orders whose fee can be credited on the bulk order
 - PDF catalog by category and price tier
+- Counter-offers from the buyer, answered with a new version of the quotation
+- See when and how often the buyer opened a quotation; copy one for a repeat order
 - Follow-up dates and reminders for unanswered inquiries and quotations
 - Email inquiries from an IMAP mailbox or pasted text
 - Dashboard: inquiries, win rate, payments, top customers
@@ -158,8 +160,8 @@ builds and pushes the Docker image to
 section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.

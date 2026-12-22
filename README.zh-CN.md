@@ -41,7 +41,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 ### 客户侧
 - 批发客户注册、邮箱验证、商家审核、客户等级
 - 审核通过后看等级价，未登录看零售价或询价按钮
-- "我的询价单"：报价状态、接受/拒绝、付款状态
+- "我的询价单"：报价状态、接受/拒绝/还价、付款状态
 
 ### 商家后台
 - 商品管理，或从 [CatalogHound](https://github.com/playwjj/cataloghound) 单向同步
@@ -53,6 +53,8 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - 商业发票带 HS 编码与重量（报关用）
 - 样品单，样品费可抵扣大货
 - PDF 目录册，按分类和客户等级导出
+- 客户可在线还价，商家以新版本报价回复
+- 查看客户何时打开过报价、共几次；老客户返单可复制旧报价
 - 跟进日期，询价未报价、报价未回复自动提醒
 - 邮件询价：IMAP 自动收信或粘贴邮件
 - 经营看板：询价量、成交率、回款、客户排行
@@ -139,8 +141,8 @@ HTTPS、邮件、备份、升级见 [docs/deployment.md](docs/deployment.md)。
 （版本号 tag + `latest`），并创建 GitHub Release，说明取自 `CHANGELOG.md` 中该版本的一节（必须存在）。镜像支持 amd64 与 arm64。
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。

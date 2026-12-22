@@ -89,6 +89,7 @@ export class AiService {
           deliveryRequest: q.deliveryRequest, incoterm: q.incoterm, destination: q.destination,
           lines: q.lines.map((l) => ({ product: l.productName, option: l.variantName, qty: l.qty, unit: l.unit, note: l.note, unitPrice: sent ? l.quotedUnitPrice : undefined })),
           ...(sent ? { currency: q.currency, total: q.totals?.total, validUntil: q.validUntil, noteToBuyer: q.sellerNote } : {}),
+          ...(q.counter ? { buyerCounterOffer: { note: q.counter.note, lines: q.counter.lines.map((o) => ({ product: q.lines.find((l) => l.id === o.lineId)?.productName, qty: o.qty, unitPrice: o.unitPrice })) } } : {}),
         },
       },
       'medium',

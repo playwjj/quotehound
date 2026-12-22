@@ -6,11 +6,12 @@ import * as v1 from './migrations/002_v1';
 import * as v1x from './migrations/003_v1x';
 import * as v2 from './migrations/004_v2';
 import * as accounts from './migrations/005_accounts';
+import * as negotiation from './migrations/006_negotiation';
 
 export async function migrateToLatest(db: Db): Promise<void> {
   const migrator = new Migrator({
     db,
-    provider: { getMigrations: async () => ({ '001_initial': initial, '002_v1': v1, '003_v1x': v1x, '004_v2': v2, '005_accounts': accounts }) },
+    provider: { getMigrations: async () => ({ '001_initial': initial, '002_v1': v1, '003_v1x': v1x, '004_v2': v2, '005_accounts': accounts, '006_negotiation': negotiation }) },
   });
   const { error, results } = await migrator.migrateToLatest();
   for (const r of results ?? []) console.log(`${r.status}: ${r.migrationName}`);

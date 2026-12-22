@@ -304,6 +304,15 @@ export interface BuyerQuote {
   lines: QuoteLineView[];
   totals: Omit<Totals, 'lines'> | null;
   invoices: BuyerInvoice[];
+  /** What the buyer proposed instead of the current revision. */
+  counter: CounterOffer | null;
+}
+
+/** Holds every line; unchanged ones repeat the quoted values. Prices are per unit, in the quotation's currency and tax basis. */
+export interface CounterOffer {
+  at: string;
+  note: string | null;
+  lines: Array<{ lineId: number; qty: number; unitPrice: Money }>;
 }
 
 export interface QuoteSummary {
@@ -326,6 +335,9 @@ export interface AdminQuoteSummary extends QuoteSummary {
   company: string | null;
   country: string | null;
   followUpOn: string | null;
+  countered: boolean;
+  /** Visits of the buyer since the current revision was sent. */
+  viewCount: number;
 }
 
 /** A sample order of the same buyer whose fee may be credited. */
@@ -413,6 +425,9 @@ export interface AdminQuote extends BuyerQuote {
   followUpNote: string | null;
   /** Sample order credited on this quotation. */
   sampleQuote: { id: number; number: string } | null;
+  copiedFrom: { id: number; number: string } | null;
+  /** Visits of the buyer since the current revision was sent. */
+  views: { count: number; firstAt: string | null; lastAt: string | null };
   sourcePage: string | null;
   referrer: string | null;
   utm: Record<string, string> | null;

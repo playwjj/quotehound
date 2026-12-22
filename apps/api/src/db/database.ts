@@ -172,6 +172,11 @@ export interface QuoteRequestsTable {
   reminded_pending_at: Later<Date>;
   reminded_quoted_at: Later<Date>;
   reminded_follow_up_on: Later<string>;
+  counter_offer: Later<string>;
+  view_count: Generated<number>;
+  first_viewed_at: Later<Date>;
+  last_viewed_at: Later<Date>;
+  copied_from_id: Later<number>;
   created_at: Created;
   updated_at: Created;
 }

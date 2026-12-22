@@ -27,6 +27,7 @@ services:
     environment:
       DATABASE_URL: mysql://quotehound:${DB_PASSWORD:-change-me}@mariadb:3306/quotehound
       APP_URL: ${APP_URL:-http://localhost:8080}
+      SECRET_KEY: ${SECRET_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       SMTP_URL: ${SMTP_URL:-}

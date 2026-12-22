@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { LOCALES, ROLES, STANDARD_TIER, pickText, whatsappUrl, type AuditEntry, type Change, type Page, type PublicSite, type SiteSettings } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CurrentAdmin, Sessions, type Admin } from '../auth/sessions';
+import { seal, unseal } from '../auth/secrets';
 import { matchStep, newSecret, otpauthUrl } from '../auth/totp';
 import { layout } from '../mail/templates';
 import { env } from '../env';
@@ -209,7 +210,9 @@ export class AdminAuthController {
   private async useCode(admin: { id: number; totp_secret: string | null; totp_step: number | null }, given: string): Promise<void> {
     const key = `two-factor:${admin.id}`;
     this.limiter.take(key, 10, 15);
-    const step = admin.totp_secret ? matchStep(admin.totp_secret, given, admin.totp_step) : null;
+    const secret = admin.totp_secret && unseal(admin.totp_secret, `admin:${admin.id}`);
+    if (admin.totp_secret && !secret) throw new ConflictException({ message: 'The key for two-step sign-in is missing; reset this account on the server', code: 'two_factor_key' });
+    const step = secret ? matchStep(secret, given, admin.totp_step) : null;
     const spent = step && (await this.db.updateTable('admins').set({ totp_step: step }).where('id', '=', admin.id)
       .where((eb) => eb.or([eb('totp_step', 'is', null), eb('totp_step', '<', step)])).executeTakeFirst());
     if (!spent || !spent.numUpdatedRows) throw new BadRequestException({ message: 'The code is wrong or was already used', code: 'two_factor_wrong' });
@@ -243,7 +246,7 @@ export class AdminAuthController {
     if (row.totp_secret) throw new ConflictException('Two-step sign-in is already on');
     const step = matchStep(b.secret, b.code, null);
     if (!step) throw new BadRequestException({ message: 'The code is wrong; check that the phone shows the right time', code: 'two_factor_wrong' });
-    await this.db.updateTable('admins').set({ totp_secret: b.secret, totp_step: step }).where('id', '=', me.id).execute();
+    await this.db.updateTable('admins').set({ totp_secret: seal(b.secret, `admin:${me.id}`), totp_step: step }).where('id', '=', me.id).execute();
     await this.sessions.endAll('admin', me.id);
     await this.sessions.start(res, 'admin', me.id);
     return { ok: true };

@@ -79,7 +79,12 @@ test('two-step sign-in: setup, login, replay, switching off', async () => {
   const asked = await login();
   assert.deepEqual([asked.status, asked.body.code], [401, 'two_factor']);
   assert.equal((await me.req('POST', '/api/admin/auth/login', { email: 'boss@shop.test', password: 'nope nope nope' })).body.code, undefined, 'a wrong password does not reveal it');
+  const stored = (await ctx.db.selectFrom('admins').select('totp_secret').where('email', '=', 'boss@shop.test').executeTakeFirstOrThrow()).totp_secret!;
+  assert.ok(stored.startsWith('v1.') && !stored.includes(secret), 'encrypted in the database');
   assert.equal((await login(totp(secret, first))).body.code, 'two_factor_wrong', 'the setup code is spent');
+  process.env.SECRET_KEY = 'not the key it was sealed with';
+  assert.equal((await login(totp(secret, first + 1))).body.code, 'two_factor_key', 'a wrong key never lets anyone in');
+  delete process.env.SECRET_KEY;
   const next = totp(secret, first + 1);
   assert.equal((await login(next)).status, 200);
   assert.equal((await login(next)).status, 400);

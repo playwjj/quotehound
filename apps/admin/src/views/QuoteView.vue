@@ -7,6 +7,7 @@ import { computed, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { api, attempt, can } from '../api';
 import ChangeList from '../components/ChangeList.vue';
+import { errorText } from '../errors';
 import ProductSelect, { type ProductHit } from '../components/ProductSelect.vue';
 import { ACTOR, currencies, EVENT, incoterms, INVOICE, PAYMENT, QUOTE, time, trim } from '../labels';
 
@@ -86,7 +87,7 @@ const totals = computed(() => {
       }),
     };
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: errorText((e as Error).message) };
   }
 });
 
@@ -103,6 +104,25 @@ async function save(send: boolean) {
 async function requote() {
   editing.value = true;
   if (form.validUntil && form.validUntil < new Date().toISOString().slice(0, 10)) form.validUntil = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+}
+const copy = async () => {
+  busy.value = true;
+  await attempt(async () => router.push(`/quotes/${(await api.post<{ id: number }>(`${base}/copy`)).id}`), '已复制为新报价单，核对后发送');
+  busy.value = false;
+};
+
+/** The buyer's offer next to what was quoted; only the lines they want changed. */
+const wishes = computed(() => (quote.value?.counter?.lines ?? []).flatMap((o) => {
+  const l = quote.value!.lines.find((x) => x.id === o.lineId);
+  return l && (l.qty !== o.qty || trim(l.quotedUnitPrice) !== trim(o.unitPrice)) ? [{ ...o, name: [l.productName, l.variantName].filter(Boolean).join(' / '), unit: l.unit, oldQty: l.qty, oldPrice: l.quotedUnitPrice }] : [];
+}));
+async function adoptOffer() {
+  await requote();
+  for (const w of wishes.value) {
+    const l = lineOf(w.lineId);
+    if (l) Object.assign(l, { qty: w.qty, unitPrice: trim(w.unitPrice) });
+  }
+  ElMessage.info('已填入客户的价格和数量，核对后发送新版本');
 }
 async function mark(answer: 'accepted' | 'declined') {
   const text = answer === 'accepted' ? '客户已通过电话或邮件确认接受？可填写备注。' : '标记为已拒绝？可填写原因。';
@@ -181,7 +201,7 @@ const termPreview = computed(() => {
   try {
     return { amounts: splitTerms(quote.value!.totals!.total, quote.value!.currency, pi.terms) };
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: errorText((e as Error).message) };
   }
 });
 const issue = async (type: 'proforma' | 'commercial', body: object) => {
@@ -218,6 +238,7 @@ onBeforeRouteLeave(async () => {
       </template>
       <el-button v-if="quote.status === 'pending' && can('sales')" @click="mark('declined')">不予报价</el-button>
       <el-button v-if="!editing && can('sales') && !quote.adminInvoices.some((i) => i.status === 'issued')" @click="requote">修改并重新报价</el-button>
+      <el-button v-if="!editing && can('sales')" :loading="busy" @click="copy">复制为新报价</el-button>
       <el-button v-if="quote.status === 'accepted' && !activeOf('proforma') && !editing" type="primary" @click="openProforma">开形式发票</el-button>
       <el-button v-if="quote.status === 'accepted' && !activeOf('commercial') && !editing" :type="activeOf('proforma') ? 'primary' : 'default'" @click="openCommercial">开商业发票</el-button>
     </div>
@@ -234,7 +255,21 @@ onBeforeRouteLeave(async () => {
         <el-descriptions-item label="来源">{{ [quote.sourcePage, quote.referrer].filter(Boolean).join(' ← ') || '—' }}</el-descriptions-item>
         <el-descriptions-item label="UTM">{{ quote.utm ? Object.entries(quote.utm).map(([k, v]) => `${k}=${v}`).join(' ') : '—' }}</el-descriptions-item>
       </el-descriptions>
+      <p v-if="quote.revision > 0" style="margin: 8px 0 0"><span class="muted">客户查看：</span>{{ quote.views.count ? `本版已查看 ${quote.views.count} 次，首次 ${time(quote.views.firstAt)}，最近 ${time(quote.views.lastAt)}` : '本版暂无查看记录' }}</p>
+      <p v-if="quote.copiedFrom" style="margin: 8px 0 0"><span class="muted">复制自：</span><router-link :to="`/quotes/${quote.copiedFrom.id}`">{{ quote.copiedFrom.number }}</router-link></p>
       <p v-if="quote.note" class="pre" style="margin: 8px 0 0"><span class="muted">客户备注：</span>{{ quote.note }}</p>
+    </section>
+
+    <section v-if="quote.counter" class="panel" style="border-left: 3px solid #d97706">
+      <h2>客户还价 <span class="muted">{{ time(quote.counter.at) }}</span></h2>
+      <el-table v-if="wishes.length" :data="wishes" size="small">
+        <el-table-column prop="name" label="商品" min-width="230" />
+        <el-table-column label="数量" width="220" align="right"><template #default="{ row }"><template v-if="row.qty !== row.oldQty"><span class="muted">{{ row.oldQty }} →</span> <b>{{ row.qty }}</b></template><template v-else>{{ row.qty }}</template> {{ row.unit }}</template></el-table-column>
+        <el-table-column label="单价" width="240" align="right"><template #default="{ row }"><template v-if="trim(row.unitPrice) !== trim(row.oldPrice)"><span class="muted">{{ formatAmount(row.oldPrice, quote!.currency) }} →</span> <b>{{ formatAmount(row.unitPrice, quote!.currency) }}</b></template><template v-else>{{ formatAmount(row.unitPrice, quote!.currency) }}</template></template></el-table-column>
+      </el-table>
+      <p v-if="quote.counter.note" class="pre" style="margin: 12px 0 0">{{ quote.counter.note }}</p>
+      <p class="muted" style="margin: 12px 0">发送新版本后，客户会收到邮件。在此之前，客户仍可按原报价接受。</p>
+      <el-button v-if="wishes.length && !editing && can('sales')" type="primary" @click="adoptOffer">按还价填写新报价</el-button>
     </section>
 
     <section class="panel">
