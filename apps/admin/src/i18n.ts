@@ -16,7 +16,7 @@ export const lang: Lang = chosen === 'zh' || chosen === 'en' ? chosen : navigato
 document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
 /** Between a label and its value. */
 export const colon = lang === 'zh' ? '：' : ': ';
-export const dateLocale = lang === 'zh' ? 'zh-CN' : 'en-GB';
+export const dateLocale = lang === 'zh' ? 'zh-CN' : 'en-US';
 
 export function switchLang(): void {
   try {

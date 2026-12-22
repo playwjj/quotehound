@@ -76,7 +76,7 @@ async function suggest(onlyEmpty: boolean) {
   lines.forEach((l, i) => {
     const p = prices[i];
     if (p) l.unitPrice = trim(p.unitPrice);
-    l.hint = !p ? (quote.value!.kind === 'sample' ? tr('商品未设置样品价') : tr('价目表无此币种价格')) : p.taxInclusive !== form.taxInclusive ? tr('价目表为{0}价，请核对', p.taxInclusive ? tr('含税') : tr('不含税')) : '';
+    l.hint = !p ? (quote.value!.kind === 'sample' ? tr('商品未设置样品价') : tr('价目表无此币种价格')) : p.taxInclusive !== form.taxInclusive ? tr('价目表为{0}价，请核对', p.taxInclusive ? tr('含税@inline') : tr('不含税@inline')) : '';
   });
 }
 
@@ -143,7 +143,7 @@ async function saveProgress() {
 }
 async function mark(answer: 'accepted' | 'declined') {
   const text = answer === 'accepted' ? tr('客户已通过电话或邮件确认接受？可填写备注。') : tr('标记为已拒绝？可填写原因。');
-  const r = await ElMessageBox.prompt(text, answer === 'accepted' ? tr('代客户接受') : tr('标记拒绝')).catch(() => null);
+  const r = await ElMessageBox.prompt(text, answer === 'accepted' ? tr('代客户接受') : tr('标记拒绝'), { confirmButtonText: answer === 'accepted' ? tr('代客户接受@button') : tr('标记拒绝@button') }).catch(() => null);
   if (r) await attempt(async () => show(await api.post<AdminQuote>(`${base}/mark`, { answer, reason: r.value })), tr('已更新'));
 }
 function addProduct(p: ProductHit) {
@@ -237,7 +237,7 @@ const openCommercial = () => attempt(async () => {
 
 onBeforeRouteLeave(async () => {
   if (!dirty.value) return true;
-  return await ElMessageBox.confirm(tr('报价有未保存的修改，确定离开？'), tr('未保存')).then(() => true, () => false);
+  return await ElMessageBox.confirm(tr('报价有未保存的修改，确定离开？'), tr('未保存'), { confirmButtonText: tr('离开') }).then(() => true, () => false);
 });
 </script>
 
@@ -463,7 +463,7 @@ onBeforeRouteLeave(async () => {
     </el-dialog>
 
     <el-dialog v-model="ci.open" :title="tr('开商业发票（CI）')" width="820px">
-      <p>{{ tr('金额与{0}一致。报关信息均可不填，重量为整行合计（kg）。', activeOf('proforma') ? tr('形式发票 {0}', activeOf('proforma')!.number) : tr('报价单')) }}</p>
+      <p>{{ tr('金额与{0}一致。报关信息均可不填，重量为整行合计（kg）。', activeOf('proforma') ? tr('形式发票 {0}', activeOf('proforma')!.number) : tr('报价单@inline')) }}</p>
       <el-table :data="ci.customs" size="small">
         <el-table-column prop="productName" :label="tr('商品')" />
         <el-table-column v-for="c in ([['hsCode', tr('HS 编码')], ['origin', tr('原产地')], ['netWeightKg', tr('净重')], ['grossWeightKg', tr('毛重')]] as const)" :key="c[0]" :label="c[1]" width="130"><template #default="{ row }"><el-input v-model="row[c[0]]" size="small" /></template></el-table-column>

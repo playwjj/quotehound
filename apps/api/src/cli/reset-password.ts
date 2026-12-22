@@ -18,7 +18,7 @@ async function main(): Promise<void> {
     await db.updateTable('admins').set({ password_hash: await hashPassword(password), totp_secret: null, totp_step: null }).where('id', '=', admin.id).execute();
     await db.deleteFrom('sessions').where('kind', '=', 'admin').where('user_id', '=', admin.id).execute();
     console.log(`New password for ${email}: ${password}`);
-    console.log('Two-step sign-in is off for this account; set it up again after signing in.');
+    console.log('Two-factor authentication is off for this account; set it up again after signing in.');
   } finally {
     await db.destroy();
   }

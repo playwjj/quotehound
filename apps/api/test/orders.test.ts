@@ -54,7 +54,8 @@ test('progress of an accepted order: staff enter it, the buyer sees it', async (
   assert.deepEqual([seen.stage, seen.shipOn, seen.carrier, seen.trackingNumber, seen.trackingUrl], ['shipped', '2026-12-01', 'Maersk', 'MSKU1', 'https://example.com/t']);
   const [mail] = await mails('buyer@acme.test');
   assert.match(mail!.subject, /has been shipped/);
-  assert.match(mail!.html, /MSKU1/);
+  assert.match(mail!.html, /<a href="https:\/\/example\.com\/t"[^>]*>MSKU1<\/a>/);
+  assert.match(mail!.html, /2099-04-01/);
   const event = (await get(id)).events.at(-1);
   assert.deepEqual([event.type, event.data.stage, event.data.notified], ['progress', 'shipped', true]);
 

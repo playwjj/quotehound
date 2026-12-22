@@ -353,7 +353,7 @@ export class QuotesService {
 
   private async row(id: number): Promise<QuoteRow> {
     const q = await this.db.selectFrom('quote_requests').selectAll().where('id', '=', id).executeTakeFirst();
-    if (!q) throw new NotFoundException('Quote not found');
+    if (!q) throw new NotFoundException('Quotation not found');
     return q;
   }
 
@@ -445,7 +445,7 @@ export class QuotesService {
 
   private async lock(trx: Executor, id: number): Promise<QuoteRow> {
     const q = await trx.selectFrom('quote_requests').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
-    if (!q) throw new NotFoundException('Quote not found');
+    if (!q) throw new NotFoundException('Quotation not found');
     return q;
   }
 
@@ -465,7 +465,7 @@ export class QuotesService {
     await this.db.transaction().execute(async (trx) => {
       const q = await this.lock(trx, id);
       if (q.revision !== input.revision) throw new ConflictException('This quotation was changed in another window; reload it first');
-      if (!input.send && q.status !== 'pending') throw new ConflictException('A quotation the buyer has seen can only be changed by sending a new revision');
+      if (!input.send && q.status !== 'pending') throw new ConflictException('A quotation the customer has seen can only be changed by sending a new version');
       if (q.status === 'accepted') {
         const active = await trx.selectFrom('invoices').select('number').where('quote_request_id', '=', id).where('status', '=', 'issued').executeTakeFirst();
         if (active) throw new ConflictException(`${active.number} is issued for this quotation; void it before quoting again`);
@@ -555,7 +555,7 @@ export class QuotesService {
   private async assertCreditable(trx: Executor, q: QuoteRow, sampleId: number, currency: string, credit: Money): Promise<void> {
     const s = await trx.selectFrom('quote_requests').selectAll().where('id', '=', sampleId).forUpdate().executeTakeFirst();
     const sameBuyer = !!s && (s.guest_email === q.guest_email || (!!q.customer_id && s.customer_id === q.customer_id));
-    if (!s || s.kind !== 'sample' || s.status !== 'accepted' || s.id === q.id || !sameBuyer) throw new BadRequestException('Only an accepted sample order of this buyer can be credited');
+    if (!s || s.kind !== 'sample' || s.status !== 'accepted' || s.id === q.id || !sameBuyer) throw new BadRequestException('Only an accepted sample order of this customer can be credited');
     if (s.currency !== currency) throw new BadRequestException(`The sample order is in ${s.currency}; quote in the same currency to credit it`);
     if (compareMoney(credit, s.total_amount ?? '0') > 0) throw new BadRequestException(`At most ${formatMoney(s.total_amount, s.currency)} can be credited`);
     const other = await trx
@@ -685,7 +685,7 @@ export class QuotesService {
       const text = (c: Change) => `${c.item} · ${c.field === 'qty' ? '数量 / Qty' : `单价 / Price (${q.currency})`}: ${c.from} → ${c.to}`;
       await this.mail.queue(trx, {
         to: site.notifyEmail, replyTo: q.guest_email, subject: `${heading} (${q.guest_company ?? q.guest_email ?? ''})`,
-        html: layout({ siteName: site.siteName, heading, paragraphs: [changes.map(text).join('\n'), input.note ?? ''], rows: [['Buyer', q.guest_company ?? q.guest_email ?? '']], button: { label: '去处理 / Answer', url: `${env.appUrl}/admin/quotes/${id}` } }),
+        html: layout({ siteName: site.siteName, heading, paragraphs: [changes.map(text).join('\n'), input.note ?? ''], rows: [['Customer', q.guest_company ?? q.guest_email ?? '']], button: { label: '去处理 / Answer', url: `${env.appUrl}/admin/quotes/${id}` } }),
       });
     });
   }
@@ -698,7 +698,7 @@ export class QuotesService {
       const q = await this.lock(trx, id);
       const offer = this.offer(q);
       if (q.status !== 'quoted' || !isOpen(offer)) throw new ConflictException('There is no counter-offer to answer');
-      if (offer!.at !== at) throw new ConflictException('The buyer sent a new offer in the meantime; reload the page');
+      if (offer!.at !== at) throw new ConflictException('The customer sent a new offer in the meantime; reload the page');
       // Waiting for the buyer starts again from today.
       await trx.updateTable('quote_requests').set({ counter_answer: note, counter_answered_at: new Date(), reminded_quoted_at: null }).where('id', '=', id).execute();
       await addEvent(trx, id, 'merchant', 'counter_declined', note ? { reason: note } : undefined);
@@ -734,7 +734,7 @@ export class QuotesService {
         to: q.guest_email ?? '', replyTo: site.contactEmail || site.notifyEmail, subject: `${heading} — ${site.siteName}`,
         html: layout({
           siteName: site.siteName, heading, paragraphs: [t.orderBody],
-          rows: [[left ? t.shippedOn : t.shipOn, p.shipOn ?? ''], [t.arriveOn, p.stage === 'completed' ? '' : p.arriveOn ?? ''], [t.carrier, p.carrier ?? ''], [t.tracking, p.trackingNumber ?? '']],
+          rows: [[left ? t.shippedOn : t.shipOn, p.shipOn ?? ''], [t.arriveOn, p.stage === 'completed' ? '' : p.arriveOn ?? ''], [t.carrier, p.carrier ?? ''], [t.tracking, p.trackingNumber || p.trackingUrl || '', p.trackingUrl ?? undefined]],
           button: { label: t.viewOrder, url: buyerUrl(q) },
         }),
       });
@@ -814,7 +814,7 @@ export class QuotesService {
           subject: heading,
           html: layout({
             siteName: site.siteName, heading, paragraphs: [reason ?? ''],
-            rows: [['Buyer', q.guest_company ?? q.guest_email ?? ''], ['Total', q.total_amount ? formatMoney(q.total_amount, q.currency) : '']],
+            rows: [['Customer', q.guest_company ?? q.guest_email ?? ''], ['Total', q.total_amount ? formatMoney(q.total_amount, q.currency) : '']],
             button: { label: '打开 / Open', url: `${env.appUrl}/admin/quotes/${id}` },
           }),
         });

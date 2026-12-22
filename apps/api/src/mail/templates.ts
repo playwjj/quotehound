@@ -6,12 +6,13 @@ export function layout(o: {
   siteName: string;
   heading: string;
   paragraphs: string[];
-  rows?: Array<[string, string]>;
+  /** Label, value and, if the value is a link, its address. */
+  rows?: Array<[string, string, string?]>;
   button?: { label: string; url: string };
 }): string {
   const rows = (o.rows ?? [])
     .filter(([, v]) => v)
-    .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#64748b">${escapeHtml(k)}</td><td style="padding:4px 0">${escapeHtml(v)}</td></tr>`)
+    .map(([k, v, url]) => `<tr><td style="padding:4px 16px 4px 0;color:#64748b">${escapeHtml(k)}</td><td style="padding:4px 0">${url ? `<a href="${escapeHtml(url)}" style="color:#0f4c81">${escapeHtml(v)}</a>` : escapeHtml(v)}</td></tr>`)
     .join('');
   return [
     '<div style="font-family:-apple-system,Segoe UI,Roboto,PingFang SC,Microsoft YaHei,sans-serif;font-size:15px;line-height:1.6;color:#0f172a;max-width:560px">',

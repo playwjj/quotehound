@@ -36,7 +36,7 @@ async function saveList() {
   }
 }
 async function removeList(l: PriceList) {
-  if (!(await ElMessageBox.confirm(tr('包括其中 {0} 条价格。已发出的报价单不受影响。', l.rowCount), tr('删除价目表"{0}"？', l.name), { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(tr('包括其中 {0} 条价格。已发出的报价单不受影响。', l.rowCount), tr('删除价目表"{0}"？', l.name), { type: 'warning', confirmButtonText: tr('删除') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/price-lists/${l.id}`), tr('已删除'))) await load();
 }
 
@@ -75,7 +75,7 @@ async function saveEntry(tiers = edit.tiers) {
   <section class="panel">
     <el-table :data="lists" highlight-current-row :row-class-name="rowClass" style="cursor: pointer" :empty-text="tr('还没有价目表，前台显示商品基准价')" @row-click="(r: PriceList) => attempt(() => show(r))">
       <el-table-column prop="name" :label="tr('名称')" /><el-table-column prop="tier" :label="tr('客户等级')" /><el-table-column prop="currency" :label="tr('币种')" width="100" />
-      <el-table-column :label="tr('口径')" width="90"><template #default="{ row }">{{ row.taxInclusive ? tr('含税') : tr('不含税') }}</template></el-table-column>
+      <el-table-column :label="tr('口径')" width="125"><template #default="{ row }">{{ row.taxInclusive ? tr('含税') : tr('不含税') }}</template></el-table-column>
       <el-table-column :label="tr('整表折扣')" width="130"><template #default="{ row }">{{ row.discountPct ? `${trim(row.discountPct)}%` : '—' }}</template></el-table-column>
       <el-table-column width="120"><template #default="{ row }"><el-button link type="primary" @click.stop="openList(row)">{{ tr('编辑') }}</el-button><el-button link type="danger" @click.stop="removeList(row)">{{ tr('删除') }}</el-button></template></el-table-column>
     </el-table>
@@ -84,7 +84,7 @@ async function saveEntry(tiers = edit.tiers) {
     <div class="page-head"><h1 style="font-size: 16px">{{ tr('{0}：单品价格', current.name) }}</h1><span style="display: flex; gap: 8px"><el-button @click="importing = true">{{ tr('导入 / 导出 CSV') }}</el-button><ProductSelect @pick="addProduct" /></span></div>
     <el-table :data="entries" :empty-text="tr('没有单独定价的商品，搜索商品即可添加')">
       <el-table-column :label="tr('商品@one')"><template #default="{ row }">{{ row.name }}<template v-if="row.variantName"> / {{ row.variantName }}</template><div class="muted">{{ row.sku }}</div></template></el-table-column>
-      <el-table-column :label="tr('价格档')"><template #default="{ row }"><div v-for="t in row.tiers" :key="t.minQty" class="muted">≥ {{ t.minQty }}{{ colon }}{{ t.unitPrice ? formatAmount(t.unitPrice, current!.currency) : tr('基准价减 {0}%', trim(t.discountPct)) }}</div></template></el-table-column>
+      <el-table-column :label="tr('阶梯价')"><template #default="{ row }"><div v-for="t in row.tiers" :key="t.minQty" class="muted">≥ {{ t.minQty }}{{ colon }}{{ t.unitPrice ? formatAmount(t.unitPrice, current!.currency) : tr('基准价减 {0}%', trim(t.discountPct)) }}</div></template></el-table-column>
       <el-table-column width="80"><template #default="{ row }"><el-button link type="primary" @click="openEntry(row)">{{ tr('编辑') }}</el-button></template></el-table-column>
     </el-table>
   </section>
@@ -92,7 +92,7 @@ async function saveEntry(tiers = edit.tiers) {
   <ImportDialog
     v-if="current" v-model="importing" :title="tr('导入价格：{0}（{1}）', current.name, current.currency)" :path="`/price-lists/${current.id}/import`" :export-url="`/api/admin/price-lists/${current.id}/prices.csv`"
     :columns="tr('SKU,规格,起始数量,单价,折扣')" example="BOLT-M8,,500,0.11,&#13;&#10;BOLT-M8,,5000,0.09,"
-    :hints="[tr('每行一档价格，单价和折扣（基准价减百分之几）二选一。'), tr('文件中出现的商品，价格档会整体替换为文件内容；没有出现的商品保持不变。'), tr('规格留空表示适用于所有规格，也可以直接在 SKU 列填规格的 SKU。'), tr('选择文件后先显示检查结果，确认后才写入；任何一行有错都不会导入。')]"
+    :hints="[tr('每行一档阶梯价，单价和折扣（基准价减百分之几）二选一。'), tr('文件中出现的商品，阶梯价会整体替换为文件内容；没有出现的商品保持不变。'), tr('规格留空表示适用于所有规格，也可以直接在 SKU 列填规格的 SKU。'), tr('选择文件后先显示检查结果，确认后才写入；任何一行有错都不会导入。')]"
     @done="load"
   />
   <el-dialog v-model="form.open" :title="form.id ? tr('编辑价目表') : tr('新建价目表')" width="460px">

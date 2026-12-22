@@ -166,10 +166,10 @@ export class InboundService {
     await this.db.transaction().execute(async (trx) => {
       await trx.updateTable('inbound_emails').set({ status: 'linked', quote_request_id: q.id }).where('id', '=', m.id).execute();
       await addEvent(trx, q.id, 'customer', 'email_received', { subject: m.subject, inboundId: m.id });
-      const heading = `客户来信 / Buyer replied: ${q.number}`;
+      const heading = `客户来信 / Customer replied: ${q.number}`;
       await this.mail.queue(trx, {
         to: site.notifyEmail, replyTo: m.from_email, subject: heading,
-        html: layout({ siteName: site.siteName, heading, paragraphs: [m.body.slice(0, 2000)], rows: [['Buyer', q.guest_company ?? m.from_email]], button: { label: '打开 / Open', url: `${env.appUrl}/admin/quotes/${q.id}` } }),
+        html: layout({ siteName: site.siteName, heading, paragraphs: [m.body.slice(0, 2000)], rows: [['Customer', q.guest_company ?? m.from_email]], button: { label: '打开 / Open', url: `${env.appUrl}/admin/quotes/${q.id}` } }),
       });
     });
     return true;

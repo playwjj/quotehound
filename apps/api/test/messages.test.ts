@@ -62,3 +62,12 @@ test('every text of the admin is in the English dictionary', () => {
   for (const [zh, en] of Object.entries(EN)) assert.deepEqual(marks(en), marks(zh), zh);
   assert.ok(used.size > 600);
 });
+
+test('the admin keeps to one English word per thing', () => {
+  const { EN } = load<{ EN: Record<string, string> }>('en.ts');
+  // The list of words is at the top of en.ts.
+  const avoid = /\b(buyers?|shop|revision|two-step|confirmed|(?<!to )quote|partly|(incl|excl)\. tax)\b/i;
+  assert.deepEqual(Object.values(EN).filter((text) => avoid.test(text)), []);
+  const api = readFileSync(join(root, 'apps/admin/src/errors.ts'), 'utf8').match(/^ {2}'(?:[^'\\]|\\.)*'(?=:)/gm)!;
+  assert.deepEqual(api.filter((text) => avoid.test(text)), [], 'error texts of the API');
+});

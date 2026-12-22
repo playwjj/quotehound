@@ -70,7 +70,7 @@ that does the whole loop:
 - Follow-up dates and reminders for unanswered inquiries and quotations
 - Email inquiries from an IMAP mailbox or pasted text
 - Dashboard: inquiries, win rate, payments, top customers
-- Roles (administrator, sales, finance) and an audit log; optional two-step sign-in;
+- Roles (administrator, sales, finance) and an audit log; optional two-factor authentication;
   email alert when bank accounts change
 - Optional AI with your own Anthropic key: read email inquiries, draft replies,
   suggest prices, translate products ([what is sent](docs/deployment.md))
@@ -162,8 +162,8 @@ builds and pushes the Docker image to
 section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.6.1
+git push origin v0.6.1
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.

@@ -9,7 +9,7 @@ export const QUOTE: Record<string, [string, Tag]> = {
 export const STAGE: Record<string, [string, Tag]> = { production: [tr('生产中'), 'warning'], shipped: [tr('已发货'), 'primary'], completed: [tr('已完成'), 'success'] };
 export const PAYMENT: Record<string, [string, Tag]> = { unpaid: [tr('未付'), 'info'], partial: [tr('部分付款'), 'warning'], paid: [tr('已付清'), 'success'] };
 export const PRODUCT: Record<string, [string, Tag]> = { draft: [tr('草稿'), 'info'], published: [tr('已发布'), 'success'], hidden: [tr('已隐藏'), 'warning'] };
-export const APPROVAL: Record<string, [string, Tag]> = { pending: [tr('待审核'), 'warning'], approved: [tr('已通过'), 'success'], rejected: [tr('已拒绝'), 'info'] };
+export const APPROVAL: Record<string, [string, Tag]> = { pending: [tr('待审核'), 'warning'], approved: [tr('已通过'), 'success'], rejected: [tr('已拒绝@approval'), 'info'] };
 export const PRICE_VISIBILITY: Record<string, string> = { public: tr('公开价'), login: tr('登录可见'), inquiry: tr('询价') };
 export const INVOICE: Record<string, string> = { proforma: tr('形式发票'), commercial: tr('商业发票') };
 export const EVENT: Record<string, string> = {
@@ -35,15 +35,15 @@ export const FIELD: Record<string, string> = {
   email_verified_at: tr('邮箱已验证'), two_factor: tr('两步验证'), import: tr('导入'), mailRetentionDays: tr('邮件保留天数'), auditRetentionDays: tr('操作记录保留天数'), stage: tr('订单进度'), ship_on: tr('发货日期'), arrive_on: tr('预计到达'), carrier: tr('承运商'), tracking_number: tr('运单号'), tracking_url: tr('查询链接'),
 };
 const ACTION: Record<string, string> = {
-  'POST auth/login': tr('登录'), 'POST auth/two-factor': tr('开启两步验证'), 'POST auth/two-factor/off': tr('关闭两步验证'), 'DELETE admins/:id/two-factor': tr('关闭员工的两步验证'), 'POST products/import': tr('导入商品'), 'POST price-lists/:id/import': tr('导入价目表'), 'PUT auth/password': tr('修改密码'), 'PUT quotes/:id': tr('修改报价'), 'PUT quotes/:id/internal-note': tr('修改内部备注'), 'PUT quotes/:id/follow-up': tr('设置跟进'), 'POST quotes/:id/mark': tr('代客户答复'), 'POST quotes/:id/copy': tr('复制报价单'), 'POST quotes/:id/counter/decline': tr('维持原价'), 'PUT quotes/:id/progress': tr('更新订单进度'),
-  'POST quotes/:id/message': tr('给客户发邮件'), 'POST quotes/:id/ai/reply': tr('AI 起草回复'), 'POST quotes/:id/ai/prices': tr('AI 建议价格'), 'POST ai/translate': tr('AI 翻译'), 'POST invoices/proforma': tr('开形式发票'),
-  'POST invoices/commercial': tr('开商业发票'), 'POST invoices/:id/void': tr('作废发票'), 'POST invoices/:id/payments': tr('登记收款'), 'DELETE payments/:id': tr('删除收款'), 'PUT settings': tr('修改设置'), 'PATCH products': tr('批量修改商品'),
-  'PUT price-lists/:id/entries': tr('修改阶梯价'), 'POST inbound/:id/convert': tr('邮件转询价单'), 'POST inbound': tr('粘贴邮件询价'), 'POST inbound/check': tr('收取邮件'), 'POST settings/test-email': tr('发送测试邮件'), 'POST cataloghound/sync': tr('同步 CatalogHound'),
+  'POST auth/login': tr('登录@action'), 'POST auth/two-factor': tr('开启两步验证@action'), 'POST auth/two-factor/off': tr('关闭两步验证@action'), 'DELETE admins/:id/two-factor': tr('关闭员工的两步验证@action'), 'POST products/import': tr('导入商品@action'), 'POST price-lists/:id/import': tr('导入价目表@action'), 'PUT auth/password': tr('修改密码@action'), 'PUT quotes/:id': tr('修改报价@action'), 'PUT quotes/:id/internal-note': tr('修改内部备注@action'), 'PUT quotes/:id/follow-up': tr('设置跟进@action'), 'POST quotes/:id/mark': tr('代客户答复@action'), 'POST quotes/:id/copy': tr('复制报价单@action'), 'POST quotes/:id/counter/decline': tr('维持原价@action'), 'PUT quotes/:id/progress': tr('更新订单进度@action'),
+  'POST quotes/:id/message': tr('给客户发邮件@action'), 'POST quotes/:id/ai/reply': tr('AI 起草回复@action'), 'POST quotes/:id/ai/prices': tr('AI 建议价格@action'), 'POST ai/translate': tr('AI 翻译@action'), 'POST invoices/proforma': tr('开形式发票@action'),
+  'POST invoices/commercial': tr('开商业发票@action'), 'POST invoices/:id/void': tr('作废发票@action'), 'POST invoices/:id/payments': tr('登记收款@action'), 'DELETE payments/:id': tr('删除收款@action'), 'PUT settings': tr('修改设置@action'), 'PATCH products': tr('批量修改商品@action'),
+  'PUT price-lists/:id/entries': tr('修改阶梯价@action'), 'POST inbound/:id/convert': tr('邮件转询价单@action'), 'POST inbound': tr('粘贴邮件询价@action'), 'POST inbound/check': tr('收取邮件@action'), 'POST settings/test-email': tr('发送测试邮件@action'), 'POST cataloghound/sync': tr('同步 CatalogHound@action'),
 };
-const OBJECT: Record<string, string> = { products: tr('商品'), categories: tr('分类'), attributes: tr('属性'), 'price-lists': tr('价目表'), customers: tr('客户'), pages: tr('页面'), posts: tr('新闻'), media: tr('图片'), attachments: tr('凭证'), admins: tr('账号'), inbound: tr('邮件询价') };
+const OBJECT: Record<string, string> = { products: tr('商品@object'), categories: tr('分类@object'), attributes: tr('属性@object'), 'price-lists': tr('价目表@object'), customers: tr('客户@object'), pages: tr('页面@object'), posts: tr('新闻@object'), media: tr('图片@object'), attachments: tr('凭证@object'), admins: tr('账号@object'), inbound: tr('邮件询价@object') };
 export const actionText = (action: string) => {
   const [method, path = ''] = action.split(' ');
-  return ACTION[action] ?? `${{ POST: tr('新增'), PUT: tr('修改'), DELETE: tr('删除') }[method!] ?? method}${OBJECT[path.split('/')[0]!] ?? path}`;
+  return ACTION[action] ?? `${{ POST: tr('新增@action'), PUT: tr('修改@action'), DELETE: tr('删除@action') }[method!] ?? method}${lang === 'en' ? ' ' : ''}${OBJECT[path.split('/')[0]!] ?? path}`;
 };
 
 /** Columns of the CSV files. */

@@ -28,7 +28,7 @@ async function save() {
   }
 }
 async function remove() {
-  if (!(await ElMessageBox.confirm(tr('删除后不可恢复。'), tr('确定删除？'), { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(tr('删除后不可恢复。'), tr('确定删除？'), { type: 'warning', confirmButtonText: tr('删除') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/${tab.value}/${form.id}`), tr('已删除'))) {
     form.open = false;
     await load();

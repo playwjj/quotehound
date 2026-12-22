@@ -31,11 +31,12 @@ await step('staff enter the progress', async () => {
   await a.goto(`${ADMIN}/quotes?view=orders`); await ready(a); await a.getByText('进行中订单 1').click(); await a.getByRole('link', { name: /^Q-/ }).click(); await ready(a);
   await a.locator('.el-radio-button', { hasText: '已发货' }).click();
   await field('承运商').locator('input').fill('Maersk'); await field('运单号').locator('input').fill('MSKU1234567'); await field('查询链接').locator('input').fill('https://www.example.com/track');
+  await field('预计到达').locator('input').fill('2099-02-03'); await a.keyboard.press('Enter');
   if (!(await field('发货日期').locator('input').inputValue())) throw new Error('no shipping date');
   await a.getByRole('button', { name: '保存进度' }).click(); await a.getByText('已保存，并通知客户').waitFor(); await a.waitForTimeout(400); await shot(a, '03-progress');
 });
 await step('buyer sees it', async () => {
-  await s.reload(); await ready(s); await s.getByRole('heading', { name: 'Order status' }).waitFor(); await s.getByText('Your order has been shipped.').waitFor();
+  await s.reload(); await ready(s); await s.getByRole('heading', { name: 'Order status' }).waitFor(); await s.getByText('Your order has been shipped.').waitFor(); await s.getByText('Expected arrival').waitFor(); await s.getByText('3 Feb 2099').waitFor();
   if (await s.getByRole('link', { name: 'MSKU1234567' }).getAttribute('href') !== 'https://www.example.com/track') throw new Error('link');
   await shot(s, '04-phone-progress'); await s.setViewportSize({ width: 1280, height: 900 }); await shot(s, '05-progress');
 });
@@ -54,6 +55,13 @@ await step('admin in English', async () => {
     // Names from the demo data and the tax presets are content.
     if (left.length) throw new Error(`${p}: ${left.slice(0, 5).join(' | ')}`);
   }
+  await call('POST', '/admin/categories', { name: 'Bolts', slug: 'bolts' });
+  await a.goto(`${ADMIN}/settings?tab=audit`); await ready(a); await a.getByText('Created category').first().waitFor(); await shot(a, '13-en-audit');
+  await a.goto(`${ADMIN}/taxonomy`); await ready(a); await a.getByRole('row', { name: /Bolts/ }).getByRole('button', { name: 'Delete' }).click();
+  await a.locator('.el-message-box').getByRole('button', { name: 'Delete' }).waitFor(); await a.waitForTimeout(400); await shot(a, '14-en-delete', false); await a.locator('.el-message-box').getByRole('button', { name: 'Cancel' }).click();
+  await a.goto(`${ADMIN}/quotes/${id}`); await ready(a); await a.getByRole('button', { name: 'Issue proforma invoice' }).click(); await a.waitForTimeout(400); await shot(a, '15-en-proforma', false);
+  await a.goto(`${ADMIN}/settings?tab=bank`); await ready(a); await a.getByRole('button', { name: 'Add bank account' }).click(); await a.getByText('Account number').first().waitFor(); await shot(a, '16-en-bank');
+  await a.goto(`${ADMIN}/settings?tab=admins`); await ready(a); await a.getByRole('button', { name: 'Add staff account' }).waitFor(); await shot(a, '17-en-staff');
   const { id: copy } = await call('POST', `/admin/quotes/${id}/copy`); await a.goto(`${ADMIN}/quotes/${copy}`); await ready(a); await shot(a, '12-en-edit');
   await a.getByRole('button', { name: '中文' }).click(); await a.getByText('报价明细').waitFor();
 });

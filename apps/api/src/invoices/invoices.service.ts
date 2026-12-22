@@ -173,7 +173,7 @@ export class InvoicesService {
   /** Locks the quote row, so two clicks cannot issue two documents. */
   private async acceptedQuote(trx: Executor, quoteId: number, type: InvoiceType): Promise<QuoteRow> {
     const q = await trx.selectFrom('quote_requests').selectAll().where('id', '=', quoteId).forUpdate().executeTakeFirst();
-    if (!q) throw new NotFoundException('Quote not found');
+    if (!q) throw new NotFoundException('Quotation not found');
     if (q.status !== 'accepted' || q.total_amount === null) throw new ConflictException('Invoices can only be issued for an accepted quotation');
     const active = await trx
       .selectFrom('invoices').select('number').where('quote_request_id', '=', quoteId).where('type', '=', type).where('status', '=', 'issued').executeTakeFirst();
@@ -404,7 +404,7 @@ export class InvoicesService {
         await this.mail.queue(trx, {
           to: site.notifyEmail,
           subject: merchant,
-          html: layout({ siteName: site.siteName, heading: merchant, paragraphs: [], rows: [['Buyer', q.guest_company ?? q.guest_email ?? ''], ['Term', term.label], ['Outstanding', outstanding], ['Due', term.dueDate!]] }),
+          html: layout({ siteName: site.siteName, heading: merchant, paragraphs: [], rows: [['Customer', q.guest_company ?? q.guest_email ?? ''], ['Term', term.label], ['Outstanding', outstanding], ['Due', term.dueDate!]] }),
         });
         await addEvent(trx, q.id, 'system', overdue ? 'overdue_reminder' : 'due_reminder', { number: inv.number, term: term.label });
       });

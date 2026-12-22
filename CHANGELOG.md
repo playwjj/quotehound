@@ -4,6 +4,23 @@ All notable changes to QuoteHound will be documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows SemVer once releases start.
 
+## [0.6.1] - 2026-12-22
+
+### Fixed
+- The order status email links the tracking number to the tracking page.
+- English admin: actions in the audit log read as sentences ("Created product"),
+  the bank account number is no longer labelled "Account", and rejected customers
+  are "Rejected" instead of "Declined".
+- Confirmation dialogs name the action on the button ("Delete", "Void") instead
+  of "OK".
+
+### Changed
+- English admin: one word per thing throughout (customer, edit, storefront,
+  two-factor authentication, verified, version, staff account), dates in US
+  style, and about 60 clearer labels. Error texts of the API follow; clients that
+  compare them literally need to adjust ("Quote not found" is now "Quotation not
+  found").
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

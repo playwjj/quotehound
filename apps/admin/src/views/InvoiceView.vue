@@ -36,11 +36,11 @@ async function submit() {
   busy.value = false;
 }
 async function removePayment(paymentId: number) {
-  if (!(await ElMessageBox.confirm(tr('删除这笔收款记录？付款状态会重新计算。'), tr('删除收款')).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(tr('删除这笔收款记录？付款状态会重新计算。'), tr('删除收款'), { type: 'warning', confirmButtonText: tr('删除') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/payments/${paymentId}`), tr('已删除'))) await load();
 }
 async function voidInvoice() {
-  const r = await ElMessageBox.prompt(tr('作废后客户将看不到此发票，编号保留。请填写原因：'), tr('作废发票'), { inputValidator: (v) => !!v?.trim() || tr('请填写原因') }).catch(() => null);
+  const r = await ElMessageBox.prompt(tr('作废后客户将看不到此发票，编号保留。请填写原因：'), tr('作废发票'), { confirmButtonText: tr('作废'), inputValidator: (v) => !!v?.trim() || tr('请填写原因') }).catch(() => null);
   if (r) await attempt(async () => (invoice.value = await api.post(`/invoices/${id}/void`, { reason: r.value })), tr('已作废'));
 }
 const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === termId)?.label;

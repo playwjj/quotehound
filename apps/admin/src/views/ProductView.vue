@@ -84,7 +84,7 @@ async function save() {
   busy.value = false;
 }
 async function remove() {
-  if (!(await ElMessageBox.confirm(tr('删除后不可恢复，已有的报价单和发票不受影响。'), tr('删除"{0}"？', form.name), { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(tr('删除后不可恢复，已有的报价单和发票不受影响。'), tr('删除"{0}"？', form.name), { type: 'warning', confirmButtonText: tr('删除') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/products/${id}`), tr('已删除'))) await router.push('/products');
 }
 </script>
@@ -129,7 +129,7 @@ async function remove() {
           <el-form-item :label="tr('图片（第一张为主图）')"><ImagePicker v-model="images" :disabled="external" /></el-form-item>
         </section>
         <section class="panel">
-          <h2>{{ tr('规格参数') }}</h2>
+          <h2>{{ tr('规格参数') }} <span class="muted">{{ tr('客户可见的固定参数，不需要客户选择') }}</span></h2>
           <div v-for="(a, i) in form.attributes" :key="i" class="toolbar">
             <el-select v-model="a.attributeId" :placeholder="tr('属性')" style="width: 180px" :disabled="external"><el-option v-for="x in attributes" :key="x.id" :value="x.id" :label="x.name" /></el-select>
             <el-input v-model="a.value" :placeholder="tr('值（英文/默认）')" style="width: 220px" :disabled="external" /><el-input v-model="a.valueZh" :placeholder="tr('值（中文）')" style="width: 220px" :disabled="external" />

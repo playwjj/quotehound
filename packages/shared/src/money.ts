@@ -175,7 +175,7 @@ export interface TermInput {
 /** Turn a deposit/balance plan into amounts that add up to exactly `total`. */
 export function splitTerms(total: Money, currency: string, terms: TermInput[]): Money[] {
   if (!terms.length) throw new RangeError('At least one payment term is required');
-  if (terms.filter((t) => t.kind === 'balance').length > 1) throw new RangeError('Only one term can be the balance');
+  if (terms.filter((t) => t.kind === 'balance').length > 1) throw new RangeError('Only one payment term can be the remainder');
   const totalUnits = toUnits(total);
   const units = terms.map((t) =>
     t.kind === 'balance'

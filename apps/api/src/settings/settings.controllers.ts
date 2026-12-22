@@ -211,7 +211,7 @@ export class AdminAuthController {
     const key = `two-factor:${admin.id}`;
     this.limiter.take(key, 10, 15);
     const secret = admin.totp_secret && unseal(admin.totp_secret, `admin:${admin.id}`);
-    if (admin.totp_secret && !secret) throw new ConflictException({ message: 'The key for two-step sign-in is missing; reset this account on the server', code: 'two_factor_key' });
+    if (admin.totp_secret && !secret) throw new ConflictException({ message: 'The key for two-factor authentication is missing; reset this account on the server', code: 'two_factor_key' });
     const step = secret ? matchStep(secret, given, admin.totp_step) : null;
     const spent = step && (await this.db.updateTable('admins').set({ totp_step: step }).where('id', '=', admin.id)
       .where((eb) => eb.or([eb('totp_step', 'is', null), eb('totp_step', '<', step)])).executeTakeFirst());
@@ -243,7 +243,7 @@ export class AdminAuthController {
   @Roles('sales', 'finance')
   async enableTwoFactor(@CurrentAdmin() me: Admin, @Body(zod(EnableBody)) b: z.output<typeof EnableBody>, @Res({ passthrough: true }) res: Response) {
     const row = await this.confirmPassword(me.id, b.password);
-    if (row.totp_secret) throw new ConflictException('Two-step sign-in is already on');
+    if (row.totp_secret) throw new ConflictException('Two-factor authentication is already on');
     const step = matchStep(b.secret, b.code, null);
     if (!step) throw new BadRequestException({ message: 'The code is wrong; check that the phone shows the right time', code: 'two_factor_wrong' });
     await this.db.updateTable('admins').set({ totp_secret: seal(b.secret, `admin:${me.id}`), totp_step: step }).where('id', '=', me.id).execute();

@@ -43,7 +43,7 @@ void load();
     <el-table-column :label="tr('金额')" width="150" align="right"><template #default="{ row }">{{ row.total ? formatMoney(row.total, row.currency) : '—' }}</template></el-table-column>
     <el-table-column :label="tr('状态')" width="100"><template #default="{ row }"><el-tag v-if="row.countered && row.status === 'quoted'" type="danger">{{ tr('客户还价') }}</el-tag><el-tag v-else-if="row.stage" :type="STAGE[row.stage]![1]">{{ STAGE[row.stage]![0] }}</el-tag><el-tag v-else :type="QUOTE[row.status]![1]">{{ QUOTE[row.status]![0] }}</el-tag><div v-if="row.status === 'quoted' && row.viewCount" class="muted">{{ tr('已看 {0} 次', row.viewCount) }}</div><div v-if="row.shipLate" style="color: #b91c1c; font-size: 12px">{{ tr('已过发货日期') }}</div></template></el-table-column>
     <el-table-column :label="tr('付款')" width="150"><template #default="{ row }"><template v-if="row.paymentStatus"><el-tag :type="PAYMENT[row.paymentStatus]![1]">{{ PAYMENT[row.paymentStatus]![0] }}</el-tag> <el-tag v-if="row.overdue" type="danger">{{ tr('逾期') }}</el-tag></template></template></el-table-column>
-    <el-table-column :label="tr('提交时间')" width="170"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column>
+    <el-table-column :label="tr('提交时间')" width="190"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column>
   </el-table>
   <el-pagination v-if="list" class="pager" layout="total, prev, pager, next" :total="list.total" :page-size="query.pageSize" :current-page="query.page" @current-change="load" />
 </template>

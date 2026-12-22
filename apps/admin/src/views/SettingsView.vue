@@ -83,11 +83,11 @@ const addAdmin = async () => {
 };
 const setRole = (a: { id: number }, role: string) => attempt(() => api.put(`/admins/${a.id}`, { role }), tr('角色已修改，立即生效')).finally(loadAdmins);
 const resetTwoFactor = async (a: { id: number; email: string }) => {
-  if (!(await ElMessageBox.confirm(tr('请先当面或打电话确认是本人要求。关闭后，此账号只凭密码就能登录，直到本人重新开启。'), tr('关闭 {0} 的两步验证？', a.email), { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(tr('请先当面或打电话确认是本人要求。关闭后，此账号只凭密码就能登录，直到本人重新开启。'), tr('关闭 {0} 的两步验证？', a.email), { type: 'warning', confirmButtonText: tr('关闭@off') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/admins/${a.id}/two-factor`), tr('已关闭'))) await loadAdmins();
 };
 const removeAdmin = async (a: { id: number; email: string }) => {
-  if (!(await ElMessageBox.confirm(tr('该账号会立即退出登录。'), tr('删除账号 {0}？', a.email), { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(tr('该账号会立即退出登录。'), tr('删除账号 {0}？', a.email), { type: 'warning', confirmButtonText: tr('删除') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/admins/${a.id}`), tr('已删除'))) await loadAdmins();
 };
 </script>
@@ -163,7 +163,7 @@ const removeAdmin = async (a: { id: number; email: string }) => {
           <div class="grid2">
             <el-form-item :label="tr('内部名称')"><el-input v-model="b.label" /></el-form-item><el-form-item :label="tr('币种')"><el-select v-model="b.currency"><el-option v-for="c in currencies" :key="c" :value="c" /></el-select></el-form-item>
             <el-form-item :label="tr('收款人')"><el-input v-model="b.beneficiary" /></el-form-item><el-form-item :label="tr('开户行')"><el-input v-model="b.bankName" /></el-form-item>
-            <el-form-item :label="tr('账号')"><el-input v-model="b.accountNumber" /></el-form-item><el-form-item label="SWIFT"><el-input v-model="b.swift" /></el-form-item><el-form-item :label="tr('银行地址')"><el-input v-model="b.bankAddress" /></el-form-item>
+            <el-form-item :label="tr('账号@bank')"><el-input v-model="b.accountNumber" /></el-form-item><el-form-item label="SWIFT"><el-input v-model="b.swift" /></el-form-item><el-form-item :label="tr('银行地址')"><el-input v-model="b.bankAddress" /></el-form-item>
           </div>
           <el-button link type="danger" @click="s.bankAccounts.splice(i, 1)">{{ tr('删除此账户') }}</el-button>
         </el-form>

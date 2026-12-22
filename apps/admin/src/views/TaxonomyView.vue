@@ -31,7 +31,7 @@ async function save(kind: 'categories' | 'attributes', f: typeof cat | typeof at
 }
 async function remove(kind: 'categories' | 'attributes', id: number, name: string) {
   const text = kind === 'categories' ? tr('商品和子分类会保留，但不再属于此分类。') : tr('所有商品上的这项参数都会删除。');
-  if (!(await ElMessageBox.confirm(text, tr('删除"{0}"？', name), { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm(text, tr('删除"{0}"？', name), { type: 'warning', confirmButtonText: tr('删除') }).catch(() => false))) return;
   if (await attempt(() => api.del(`/${kind}/${id}`), tr('已删除'))) await load();
 }
 </script>
