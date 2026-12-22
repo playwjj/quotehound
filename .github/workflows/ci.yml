@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_DATABASE: quotehound
+          MARIADB_USER: quotehound
+          MARIADB_PASSWORD: change-me
+          MARIADB_ROOT_PASSWORD: change-me-too
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      DATABASE_URL: mysql://quotehound:change-me@127.0.0.1:3306/quotehound
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @quotehound/shared build
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm build
+      - name: Migration and seed smoke test
+        run: |
+          pnpm db:migrate
+          pnpm db:seed

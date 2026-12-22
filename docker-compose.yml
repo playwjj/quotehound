@@ -1,0 +1,35 @@
+services:
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: quotehound
+      MARIADB_USER: quotehound
+      MARIADB_PASSWORD: change-me
+      MARIADB_ROOT_PASSWORD: change-me-too
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  quotehound:
+    build: .
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://quotehound:change-me@mariadb:3306/quotehound
+      API_PORT: "3001"
+      NUXT_PUBLIC_API_BASE: http://localhost:3001
+    ports:
+      - "3000:3000"   # storefront
+      - "3001:3001"   # api
+      - "5173:5173"   # admin
+    volumes:
+      - quotehound-data:/data
+
+volumes:
+  mariadb-data:
+  quotehound-data:

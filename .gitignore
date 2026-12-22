@@ -8,3 +8,8 @@ dist/
 coverage/
 .turbo/
 uploads/
+**/node_modules/
+**/dist/
+**/.nuxt/
+**/.output/
+node-compile-cache/

@@ -74,6 +74,55 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - 单 Docker 镜像，pnpm monorepo
 - 与 CatalogHound / ChatHound 同栈——Hound 家族自托管电商工具
 
+## 本地开发
+
+前置：Node.js >= 20、pnpm 9（`corepack enable`）、Docker（跑 MariaDB）
+或本地 MariaDB/MySQL。
+
+```bash
+pnpm install
+cp .env.example .env
+
+# 只起 MariaDB
+docker compose up -d mariadb
+
+# 建表 + 种子数据
+pnpm db:migrate
+pnpm db:seed
+
+# 启动各 app（分终端，或 pnpm dev 全起）
+pnpm dev:api         # NestJS API      http://localhost:3001/healthz
+pnpm dev:storefront  # Nuxt 前台       http://localhost:3000
+pnpm dev:admin       # Vue 后台        http://localhost:5173
+```
+
+全量构建：`pnpm build`；类型检查：`pnpm typecheck`。
+
+## 部署
+
+单 Docker 镜像（API + 前台 SSR + 后台静态，小 supervisor 脚本）+ MariaDB：
+
+```bash
+docker compose up -d --build
+```
+
+取舍：单镜像自托管最简单，代价是三进程一起扩缩；部署规模大了再拆容器。
+
+## 发版
+
+与其它 Hound 项目一样 tag 驱动发版。推送 `v*` tag 会构建并推送 Docker 镜像到
+[passport888/quotehound](https://hub.docker.com/r/passport888/quotehound)
+（版本号 tag + `latest`），并创建 GitHub Release（自动生成 notes）。
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。
+CI（`.github/workflows/ci.yml`）在 push/PR 到 `main` 时跑 install、typecheck、
+lint、各 app build，以及对 MariaDB 的迁移/种子冒烟测试。
+
 ## 路线图
 
 见 [docs/plan.md](docs/plan.md)：6 周到 v1（目录 → 询价/报价 → 客户等级 →

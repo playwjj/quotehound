@@ -84,6 +84,59 @@ that does the whole loop:
 - Same stack as CatalogHound / ChatHound — the Hound family of self-hosted
   e-commerce tools
 
+## Local development
+
+Prerequisites: Node.js >= 20, pnpm 9 (`corepack enable`), Docker (for MariaDB)
+or a local MariaDB/MySQL.
+
+```bash
+pnpm install
+cp .env.example .env
+
+# Start MariaDB only
+docker compose up -d mariadb
+
+# Create tables and seed demo products
+pnpm db:migrate
+pnpm db:seed
+
+# Run apps (separate terminals, or `pnpm dev` for all)
+pnpm dev:api         # NestJS API      http://localhost:3001/healthz
+pnpm dev:storefront  # Nuxt storefront http://localhost:3000
+pnpm dev:admin       # Vue admin       http://localhost:5173
+```
+
+Build everything: `pnpm build`. Typecheck: `pnpm typecheck`.
+
+## Deployment
+
+Single Docker image (API + storefront SSR + admin static, small supervisor
+script) plus MariaDB:
+
+```bash
+docker compose up -d --build
+```
+
+Trade-off: one image is the simplest self-hosted story, at the cost of
+scaling the three processes together. Split into per-app containers later if
+a deployment outgrows it.
+
+## Release
+
+Releases are tag-driven, like the other Hound projects. Pushing a `v*` tag
+builds and pushes the Docker image to
+[passport888/quotehound](https://hub.docker.com/r/passport888/quotehound)
+(version tag + `latest`) and creates a GitHub Release with generated notes.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
+CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, builds and a
+migration/seed smoke test against MariaDB on every push/PR to `main`.
+
 ## Roadmap
 
 See [docs/plan.md](docs/plan.md) for the full plan and milestones
