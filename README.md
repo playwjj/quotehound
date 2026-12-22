@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.png" alt="QuoteHound logo" width="160"></p>
+
 # QuoteHound
 
 Self-hosted B2B platform for a single enterprise: product catalog, inquiry basket,
