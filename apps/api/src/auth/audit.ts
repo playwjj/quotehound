@@ -58,7 +58,7 @@ export class AuditInterceptor implements NestInterceptor {
     );
   }
 
-  async write(admin: Admin, action: string, targetId: number | null, changes: Change[], ip?: string): Promise<void> {
+  async write(admin: Pick<Admin, 'id' | 'name'>, action: string, targetId: number | null, changes: Change[], ip?: string): Promise<void> {
     try {
       await this.db
         .insertInto('audit_log')

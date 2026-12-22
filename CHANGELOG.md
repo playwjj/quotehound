@@ -6,6 +6,29 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+### Added
+- New customers get a link to confirm their email address. The customer list
+  marks unconfirmed addresses; staff can confirm one by hand.
+- Two-step sign-in for staff with an authenticator app (My account). An
+  administrator can switch it off for a colleague who lost their phone;
+  `reset-password` on the server also switches it off.
+- All administrators get an email when the bank accounts change.
+- CSV import and export of products (with variants, categories, attributes) and
+  of price lists. The file is checked first; one bad line and nothing is written.
+- `scripts/backup.sh` for nightly backups and `scripts/check-backup.sh` to prove
+  that a backup can be restored.
+- Optional retention periods for sent emails, handled email inquiries and the
+  audit log (Settings, Site). By default everything is kept.
+- Browser tests in the repository (`pnpm e2e`), also run in CI.
+
+### Changed
+- ChatHound identity verification now needs an approved account **and** a
+  confirmed address. Customers approved before this release count as unconfirmed
+  until they use the link in their account or staff confirm the address.
+- The first products of a list load their images right away.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api, attempt, loadSession, session } from '../api';
+import { api, ApiError, attempt, loadSession, session } from '../api';
 import { currencies } from '../labels';
 const route = useRoute();
 const router = useRouter();
 const busy = ref(false);
+const code = ref('');
+const needsCode = ref(false);
 const form = reactive({
   email: '', password: '', name: '', siteName: '', currency: 'USD', defaultLocale: 'en', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
 });
@@ -13,7 +15,16 @@ async function submit() {
   busy.value = true;
   await attempt(async () => {
     if (session.needsSetup) await api.post('/auth/setup', form);
-    else await api.post('/auth/login', { email: form.email, password: form.password });
+    else {
+      try {
+        await api.post('/auth/login', { email: form.email, password: form.password, code: needsCode.value ? code.value : undefined });
+      } catch (e) {
+        code.value = '';
+        if (!(e instanceof ApiError && e.code === 'two_factor') || needsCode.value) throw e;
+        needsCode.value = true;
+        return;
+      }
+    }
     await loadSession();
     await router.push(String(route.query.next ?? '/quotes'));
   });
@@ -32,11 +43,16 @@ async function submit() {
         <el-form-item label="前台默认语言"><el-radio-group v-model="form.defaultLocale"><el-radio value="en">English</el-radio><el-radio value="zh">中文</el-radio></el-radio-group></el-form-item>
         <el-form-item label="您的姓名" required><el-input v-model="form.name" autocomplete="name" /></el-form-item>
       </template>
-      <el-form-item label="邮箱" required><el-input v-model="form.email" type="email" autocomplete="username" /></el-form-item>
-      <el-form-item :label="session.needsSetup ? '密码（至少 10 个字符）' : '密码'" required>
+      <template v-if="needsCode">
+        <p class="muted" style="margin-top: 0">打开手机上的验证器 App，输入 {{ form.email }} 的 6 位验证码。</p>
+        <el-form-item label="验证码" required><el-input v-model="code" autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="7" /></el-form-item>
+      </template>
+      <el-form-item v-show="!needsCode" label="邮箱" required><el-input v-model="form.email" type="email" autocomplete="username" /></el-form-item>
+      <el-form-item v-show="!needsCode" :label="session.needsSetup ? '密码（至少 10 个字符）' : '密码'" required>
         <el-input v-model="form.password" type="password" show-password :autocomplete="session.needsSetup ? 'new-password' : 'current-password'" />
       </el-form-item>
       <el-button type="primary" native-type="submit" :loading="busy" style="width: 100%">{{ session.needsSetup ? '完成初始化' : '登录' }}</el-button>
+      <p v-if="needsCode" class="muted">手机不在身边或已更换？请其他管理员在“设置 → 员工账号”中关闭您的两步验证。没有其他管理员时，在服务器上运行密码重置命令。 <el-button link type="primary" @click="needsCode = false; form.password = ''">返回</el-button></p>
     </el-form>
   </div>
 </template>

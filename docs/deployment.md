@@ -70,8 +70,7 @@ location / {
 4. 批发场景通常用不到退换货，可在 ChatHound 渠道设置里关闭退换货申请入口。
 5. 可选，验证客户身份：在渠道的“身份验证”页签生成密钥，设为 `CHATHOUND_IDENTITY_SECRET`。
 
-注册时不验证邮箱归属，所以只为**审核通过**的客户签名；其他登录客户的邮箱在 ChatHound 中显示为未验证。
-如果 ChatHound 里还能查订单，审核前请确认申请人确实是该邮箱的主人。客户退出登录时，浏览器中的聊天记录会一并清除。
+只为**审核通过且邮箱已验证**的客户签名；其他登录客户的邮箱在 ChatHound 中显示为未验证。客户退出登录时，浏览器中的聊天记录会一并清除。
 
 ## AI 辅助与数据
 
@@ -93,28 +92,64 @@ Anthropic 指定的备用模型处理。
 在“设置 → 员工账号”添加。业务员负责报价、邮件询价、客户和开发票；财务负责发票、作废和收款，报价只读；
 商品、价格、设置和账号只有管理员能改。改动记录在“设置 → 操作记录”。
 
+每个人都可以在左下角自己的名字里开启**两步验证**，登录时除密码外还要输入手机验证器 App 的验证码，
+建议管理员都开启。不提供恢复码；手机丢失时：
+
+- 由其他管理员在“设置 → 员工账号”关闭该账号的两步验证，所以建议至少有两个管理员；
+- 没有其他管理员时，用下面的“忘记管理员密码”命令，它会同时关闭两步验证。
+
+收款账户有改动时，系统给所有管理员发邮件，内容包括操作人和 IP（需已配置邮件）。
+
+## 客户邮箱验证
+
+客户注册后会收到确认邮件，点开链接并按确认后，邮箱标为已验证；通过邮件重置密码也算验证。未验证的客户可以正常询价，
+客户列表会标出“邮箱未验证”，请核实后再审核。没有配置邮件时，可在客户详情里手动标为已核实。
+
+## 批量导入
+
+“商品”和“价目表”页面都有“导入 / 导出 CSV”。先下载模板，或导出现有数据，用 Excel 修改后存为 CSV 再上传。
+UTF-8 和中文 Windows Excel 的编码都能识别，每个文件最多 5000 行、约 1.9 MB。
+
+- 按 SKU 识别商品。空白单元格表示不修改，不能用来清空内容；没有写在文件里的商品和规格不受影响。
+- 价目表中，文件里出现的商品会整体替换为文件中的价格档。
+- 从 CatalogHound 同步的商品只导入起订量、基准价、可见性、报关信息等，名称、描述、分类、属性和规格不变；其中基准价会被下次同步覆盖。
+
+## 数据保留
+
+“设置 → 站点”可设置已发邮件、已处理的邮件询价和操作记录的保留天数，超过后永久删除。默认 0，即永久保留；
+询价单、报价和发票不受影响。请先确认当地对贸易记录的保存要求。
+
 ## 备份与恢复
 
-需要备份两样：数据库，以及 `/data`（商品图片和付款凭证）。
+需要备份两样：数据库，以及 `/data`（商品图片和付款凭证）。`scripts/backup.sh` 会把两样都存到指定目录，
+并删除 14 天以前的旧备份（用 `KEEP_DAYS` 修改）。用 `crontab -e` 设为每天 3 点执行：
 
-```bash
-docker compose exec -T mariadb sh -c 'mariadb-dump --single-transaction -uroot -p"$MARIADB_ROOT_PASSWORD" quotehound' > quotehound.sql
-docker compose exec -T quotehound tar -C /data -cf - . > quotehound-data.tar
+```cron
+0 3 * * * cd /opt/quotehound && scripts/backup.sh /backup/quotehound >> /var/log/quotehound-backup.log 2>&1
 ```
 
-恢复到新部署（会覆盖现有数据）：
+备份里有客户资料、密码哈希和两步验证密钥，请限制访问，并另存一份到其他机器。
+
+定期检查备份能否恢复：下面的命令把最新的备份装进一个临时数据库，并核对图片和凭证是否齐全，不影响正在运行的系统。
+
+```bash
+scripts/check-backup.sh /backup/quotehound
+```
+
+恢复到新部署（会覆盖现有数据；把文件名换成要恢复的那一份）：
 
 ```bash
 docker compose up -d mariadb
-docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" quotehound' < quotehound.sql
+gunzip -c quotehound-日期.sql.gz | docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" quotehound'
 docker compose up -d quotehound
-docker compose exec -T quotehound tar -C /data -xf - < quotehound-data.tar
+gunzip -c quotehound-日期.data.tar.gz | docker compose exec -T quotehound tar -C /data -xf -
 ```
 
 ## 升级
 
 先备份，再更新代码并执行 `docker compose up -d --build`。数据库迁移在启动时自动执行；
 从 0.1.0 升级时，原有后台账号都成为管理员；“登录可见”的价格改为审核通过后才显示，可在设置中改回。
+从 0.3.0 及更早版本升级时，原有客户的邮箱都算未验证；如果启用了 ChatHound 身份验证，他们确认邮箱之前不再签名。
 迁移失败则容器不会启动，查看 `docker compose logs quotehound`。
 
 ## 忘记管理员密码
@@ -122,6 +157,8 @@ docker compose exec -T quotehound tar -C /data -xf - < quotehound-data.tar
 ```bash
 docker compose exec quotehound node api/dist/cli/reset-password.js 管理员邮箱
 ```
+
+命令会显示新的随机密码，并关闭该账号的两步验证。
 
 ## 健康检查
 

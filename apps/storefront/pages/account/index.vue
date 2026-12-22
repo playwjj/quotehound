@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Page, QuoteSummary } from '@quotehound/shared';
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const localePath = useLocalePath();
 const route = useRoute();
 const api = useApi();
@@ -16,6 +16,16 @@ const profile = reactive({ contactName: me.value?.contactName ?? '', companyName
 const password = reactive({ current: '', next: '' });
 const message = reactive({ profile: '', password: '', reorder: '' });
 const failed = reactive({ profile: false, password: false });
+const resend = reactive({ text: '', failed: false });
+async function sendAgain() {
+  try {
+    await api('/api/auth/verify/resend', { method: 'POST', body: { locale: locale.value } });
+    Object.assign(resend, { text: t('account.resent'), failed: false });
+    await refreshMe();
+  } catch (e) {
+    Object.assign(resend, { text: errorText(e), failed: true });
+  }
+}
 async function save(kind: 'profile' | 'password') {
   try {
     await api(`/api/account/${kind}`, { method: 'PUT', body: kind === 'profile' ? profile : password });
@@ -62,6 +72,11 @@ useHead({ title: () => t('nav.account'), meta: [{ name: 'robots', content: 'noin
       <div><h1 class="text-2xl font-bold">{{ me.companyName || me.email }}</h1><p class="mt-1 text-sm text-slate-600">{{ t(`account.${me.approvalStatus}`) }}</p></div>
       <button class="btn-ghost px-4 py-2 text-sm" @click="signOut">{{ t('account.signOut') }}</button>
     </header>
+    <p v-if="site?.sendsMail && !me.emailVerified" class="rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      {{ t('account.unverified', { email: me.email }) }}
+      <span v-if="resend.text" role="status" :class="resend.failed && 'text-red-700'">{{ resend.text }}</span>
+      <button v-else class="underline" @click="sendAgain">{{ t('account.resend') }}</button>
+    </p>
     <section>
       <h2 class="text-xl font-semibold">{{ t('account.quotes') }}</h2>
       <p v-if="message.reorder" role="alert" class="notice mt-3">{{ message.reorder }}</p>

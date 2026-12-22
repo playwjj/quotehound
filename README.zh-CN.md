@@ -39,12 +39,13 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - 移动端优先，图片自动 WebP 与多尺寸
 
 ### 客户侧
-- 批发客户注册、商家审核、客户等级
+- 批发客户注册、邮箱验证、商家审核、客户等级
 - 审核通过后看等级价，未登录看零售价或询价按钮
 - "我的询价单"：报价状态、接受/拒绝、付款状态
 
 ### 商家后台
 - 商品管理，或从 [CatalogHound](https://github.com/playwjj/cataloghound) 单向同步
+- 商品和价目表 CSV 批量导入导出，导入前先检查并预览
 - 按客户等级的价目表、阶梯价（数量档）与百分比折扣
 - 报价流程：逐行定价、贸易术语（EXW/FOB/CIF/DDP）、运费、币种、有效期、
   税字段（出口零税率或国内增值税，含税/不含税口径切换）
@@ -55,7 +56,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - 跟进日期，询价未报价、报价未回复自动提醒
 - 邮件询价：IMAP 自动收信或粘贴邮件
 - 经营看板：询价量、成交率、回款、客户排行
-- 角色权限（管理员/业务员/财务）与操作记录
+- 角色权限（管理员/业务员/财务）与操作记录；登录可开启两步验证；收款账户变更邮件提醒
 - 可选 AI 辅助（用自己的 Anthropic 密钥）：识别邮件询价、起草回复、建议价格、翻译商品
   （[会发送哪些数据](docs/deployment.md)）
 - 线索管理（来源页/UTM）、邮件通知
@@ -114,6 +115,8 @@ pnpm dev:admin       # Vue 后台        http://localhost:5173
 （需要能建库的数据库账号，默认 `mysql://root:change-me-too@127.0.0.1:3306`，
 可用 `TEST_DATABASE_URL` 覆盖）。
 
+浏览器测试：`pnpm build && pnpm e2e`。需要本机装有 Google Chrome，数据库账号同上；截图和日志在 `e2e/output/`。
+
 ## 部署
 
 单 Docker 镜像（API + 前台 SSR + 后台静态，小 supervisor 脚本）+ MariaDB。
@@ -136,13 +139,13 @@ HTTPS、邮件、备份、升级见 [docs/deployment.md](docs/deployment.md)。
 （版本号 tag + `latest`），并创建 GitHub Release，说明取自 `CHANGELOG.md` 中该版本的一节（必须存在）。镜像支持 amd64 与 arm64。
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。
 CI（`.github/workflows/ci.yml`）在 push/PR 到 `main` 时跑 install、typecheck、
-lint、各 app build、测试，以及对 MariaDB 的迁移/种子冒烟测试。
+lint、各 app build、测试、对 MariaDB 的迁移/种子冒烟测试，以及浏览器测试。
 
 ## 路线图
 

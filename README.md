@@ -47,12 +47,13 @@ that does the whole loop:
 - Mobile-first, image pipeline with automatic WebP and responsive sizes
 
 ### Customers
-- Wholesale registration with merchant approval and customer tiers
+- Wholesale registration with email confirmation, merchant approval and customer tiers
 - Tier pricing for approved customers; retail price or quote button before
 - "My inquiries": quote status, accept/decline, payment status
 
 ### Merchant admin
 - Product management, or one-way sync from [CatalogHound](https://github.com/playwjj/cataloghound)
+- CSV import and export of products and price lists, checked and previewed first
 - Price lists per customer tier, quantity tiers (price breaks) and % discounts
 - Quotation workflow: line-by-line pricing, Incoterms (EXW/FOB/CIF/DDP),
   freight, currency, validity, tax fields (export zero-rated or domestic VAT,
@@ -65,7 +66,8 @@ that does the whole loop:
 - Follow-up dates and reminders for unanswered inquiries and quotations
 - Email inquiries from an IMAP mailbox or pasted text
 - Dashboard: inquiries, win rate, payments, top customers
-- Roles (administrator, sales, finance) and an audit log
+- Roles (administrator, sales, finance) and an audit log; optional two-step sign-in;
+  email alert when bank accounts change
 - Optional AI with your own Anthropic key: read email inquiries, draft replies,
   suggest prices, translate products ([what is sent](docs/deployment.md))
 - Lead management with source page / UTM tracking, email notifications
@@ -125,6 +127,9 @@ Build everything: `pnpm build`. Typecheck: `pnpm typecheck`. Tests: `pnpm test`
 (needs a database account that may create databases; default
 `mysql://root:change-me-too@127.0.0.1:3306`, override with `TEST_DATABASE_URL`).
 
+Browser tests: `pnpm build && pnpm e2e`. They need Google Chrome and the same
+database account; screenshots and logs go to `e2e/output/`.
+
 ## Deployment
 
 Single Docker image (API + storefront SSR + admin static, small supervisor
@@ -153,13 +158,14 @@ builds and pushes the Docker image to
 section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
-CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, builds, tests and a
-migration/seed smoke test against MariaDB on every push/PR to `main`.
+CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, builds, tests, a
+migration/seed smoke test against MariaDB and the browser tests on every push/PR
+to `main`.
 
 ## Roadmap
 

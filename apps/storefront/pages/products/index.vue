@@ -98,7 +98,7 @@ useHead(() => ({
         </label>
       </div>
       <div v-if="listing?.data.length" :class="['mt-4 grid grid-cols-2 gap-4 md:grid-cols-3', status === 'pending' && 'opacity-60']">
-        <ProductCard v-for="p in listing.data" :key="p.id" :product="p" />
+        <ProductCard v-for="(p, i) in listing.data" :key="p.id" :product="p" :eager="i < 4" />
       </div>
       <p v-else class="card mt-4 p-8 text-center text-slate-600">{{ t('catalog.empty') }}</p>
       <Pager v-if="listing" :page="listing.page" :page-size="listing.pageSize" :total="listing.total" />

@@ -113,6 +113,8 @@ test('mail outbox retries after a failure', async () => {
   const { MailService } = await import('../src/mail/mail.service');
   const mail = ctx.app.get(MailService);
   await ctx.client().ok('POST', '/api/auth/register', { email: 'm@buyer.test', password: 'long enough 1' });
+  // Registering also writes to the buyer; this test follows the shop's mail.
+  await ctx.db.deleteFrom('emails').where('recipient', '=', 'm@buyer.test').execute();
   await mail.flush();
   assert.equal(mails.length, 0);
   const row = await ctx.db.selectFrom('emails').selectAll().executeTakeFirstOrThrow();

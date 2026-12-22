@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { hashPassword } from '../auth/password';
 import { createDb } from '../db/database';
 
-/** Usage: pnpm admin:reset you@example.com — prints a new random password. */
+/** Usage: pnpm admin:reset you@example.com — prints a new random password and turns two-step sign-in off. */
 async function main(): Promise<void> {
   const email = process.argv[2]?.trim().toLowerCase();
   const db = createDb();
@@ -15,9 +15,10 @@ async function main(): Promise<void> {
       return;
     }
     const password = randomBytes(12).toString('base64url');
-    await db.updateTable('admins').set({ password_hash: await hashPassword(password) }).where('id', '=', admin.id).execute();
+    await db.updateTable('admins').set({ password_hash: await hashPassword(password), totp_secret: null, totp_step: null }).where('id', '=', admin.id).execute();
     await db.deleteFrom('sessions').where('kind', '=', 'admin').where('user_id', '=', admin.id).execute();
     console.log(`New password for ${email}: ${password}`);
+    console.log('Two-step sign-in is off for this account; set it up again after signing in.');
   } finally {
     await db.destroy();
   }

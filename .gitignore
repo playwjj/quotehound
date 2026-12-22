@@ -13,3 +13,5 @@ uploads/
 **/.nuxt/
 **/.output/
 node-compile-cache/
+e2e/output/
+backups/

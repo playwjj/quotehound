@@ -55,6 +55,9 @@ export const buyerText = {
     reset: 'Reset your password',
     resetBody: 'Use the button below within one hour to choose a new password. If you did not ask for this, ignore this email.',
     resetButton: 'Choose a new password',
+    verify: 'Confirm your email address',
+    verifyBody: 'Someone, hopefully you, applied for a wholesale account with this address. Confirm it to finish. If it was not you, do not confirm and ignore this email.',
+    verifyButton: 'Confirm address',
   },
   zh: {
     received: (n: string) => `已收到您的询价单 ${n}`,
@@ -84,5 +87,8 @@ export const buyerText = {
     reset: '重置密码',
     resetBody: '请在一小时内点击下方按钮设置新密码。如非本人操作，请忽略本邮件。',
     resetButton: '设置新密码',
+    verify: '确认您的邮箱',
+    verifyBody: '有人用此邮箱申请了批发账号。如果是您本人，请点击下方按钮确认；如非本人操作，请不要确认，忽略本邮件即可。',
+    verifyButton: '确认邮箱',
   },
 } satisfies Record<Locale, Record<string, unknown>>;

@@ -170,7 +170,15 @@
     "pending": "Your wholesale account is awaiting approval. You can request quotations in the meantime.",
     "approved": "Wholesale account approved. You see your own prices in the catalog.",
     "rejected": "Your wholesale application was not approved. You can still request quotations.",
-    "reorder": "Order again"
+    "reorder": "Order again",
+    "unverified": "Please confirm your email address with the link we sent to {email}.",
+    "resend": "Send it again",
+    "resent": "A new link is on its way.",
+    "verify": "Confirm your email address",
+    "verifyText": "One click and your address is confirmed.",
+    "verifyButton": "Confirm address",
+    "verified": "Thank you, your address is confirmed.",
+    "continue": "Go to my account"
   },
   "blog": {
     "title": "News",
@@ -204,6 +212,7 @@
     "unavailable": "An item in your basket is no longer available.",
     "variant_required": "Choose an option for every item.",
     "below_moq": "An item is below its minimum order quantity.",
-    "no_sample": "Samples of this product are not offered."
+    "no_sample": "Samples of this product are not offered.",
+    "mail_off": "This site cannot send email at the moment. Please contact us."
   }
 }

@@ -183,6 +183,9 @@ export interface SiteSettings {
   pendingReminderDays: number;
   /** Remind the merchant of quotations not answered after this many days; 0 = never. */
   quotedReminderDays: number;
+  /** Days to keep sent mails and handled email inquiries; 0 = forever. */
+  mailRetentionDays: number;
+  auditRetentionDays: number;
 }
 
 /** What the storefront may know about the site. */
@@ -193,6 +196,8 @@ export interface PublicSite {
   contactEmail: string;
   contactPhone: string;
   whatsapp: string;
+  /** Whether this site can send email at all. */
+  sendsMail: boolean;
   chat: { url: string; channel: string } | null;
   logo: MediaRef | null;
   themeColor: string;
@@ -229,6 +234,17 @@ export interface CustomerProfile {
   phone: string | null;
   tier: string;
   approvalStatus: ApprovalStatus;
+  emailVerified: boolean;
+}
+
+/** Outcome of a CSV import; without `applied` it is only a preview. */
+export interface ImportResult {
+  applied: boolean;
+  created: number;
+  updated: number;
+  newCategories: string[];
+  errors: Array<{ line: number; message: string }>;
+  items: Array<{ line: number; sku: string; name: string; isNew: boolean; /** Its texts and variants come from CatalogHound and are not imported. */ mirrored: boolean; variants: number; changes: Change[] }>;
 }
 
 export interface QuoteLineView {

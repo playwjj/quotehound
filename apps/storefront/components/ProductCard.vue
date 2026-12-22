@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { compareMoney, type ProductSummary } from '@quotehound/shared';
-const props = defineProps<{ product: ProductSummary }>();
+const props = defineProps<{ product: ProductSummary; eager?: boolean }>();
 const { t } = useI18n();
 const localePath = useLocalePath();
 const { money, qty } = useFormat();
@@ -16,7 +16,7 @@ const price = computed(() => {
 
 <template>
   <article class="card relative flex flex-col overflow-hidden transition hover:border-slate-400">
-    <MediaImage :image="product.image" sizes="(min-width: 1024px) 280px, 50vw" class="aspect-square w-full object-cover" />
+    <MediaImage :image="product.image" sizes="(min-width: 1024px) 280px, 50vw" :eager="eager" class="aspect-square w-full object-cover" />
     <div class="flex flex-1 flex-col p-4">
       <h3 class="font-semibold leading-snug">
         <NuxtLink :to="localePath(`/products/${product.slug}`)" class="after:absolute after:inset-0">{{ product.name }}</NuxtLink>

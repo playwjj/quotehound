@@ -28,11 +28,11 @@ jobs:
       DATABASE_URL: mysql://quotehound:change-me@127.0.0.1:3306/quotehound
       TEST_DATABASE_URL: mysql://root:change-me-too@127.0.0.1:3306
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -46,3 +46,14 @@ jobs:
         run: |
           pnpm db:migrate
           pnpm db:seed
+      - name: Browser tests
+        run: pnpm e2e
+      - name: Keep screenshots and logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: |
+            e2e/output/*/*.png
+            e2e/output/*/server.log
+          if-no-files-found: ignore

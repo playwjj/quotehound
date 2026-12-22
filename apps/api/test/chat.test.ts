@@ -43,7 +43,7 @@ test('the chat is off until address and channel are set; the secret never leaves
   assert.ok(!JSON.stringify(settings).includes(SECRET));
 });
 
-test('only approved customers are signed; inquiries of others stay private', async () => {
+test('only approved customers with a confirmed address are signed; inquiries of others stay private', async () => {
   const guest = ctx.client();
   const theirs = await inquire(guest);
   assert.deepEqual(await guest.ok('GET', '/api/chat'), {});
@@ -55,7 +55,10 @@ test('only approved customers are signed; inquiries of others stay private', asy
   assert.deepEqual(await buyer.ok('GET', '/api/chat'), { email: 'ann@acme.test', name: 'Ann' }, 'same address, but not proven: no signature and no guest inquiry');
 
   const { id } = (await admin.ok('GET', '/api/admin/customers')).data[0];
-  await admin.ok('PUT', `/api/admin/customers/${id}`, { contactName: 'Ann', companyName: null, country: null, phone: null, tier: 'standard', approvalStatus: 'approved', taxExempt: false, merchantNote: null });
+  const body = { contactName: 'Ann', companyName: null, country: null, phone: null, tier: 'standard', approvalStatus: 'approved', taxExempt: false, merchantNote: null };
+  await admin.ok('PUT', `/api/admin/customers/${id}`, body);
+  assert.equal((await buyer.ok('GET', '/api/chat')).identifierHash, undefined, 'approved, but the address is not confirmed');
+  await admin.ok('PUT', `/api/admin/customers/${id}`, { ...body, emailVerified: true });
   const own = await inquire(buyer);
   const me = await buyer.ok('GET', '/api/chat');
   assert.equal(me.identifierHash, createHmac('sha256', SECRET).update(`ann@acme.test:${me.expires}`).digest('hex'));

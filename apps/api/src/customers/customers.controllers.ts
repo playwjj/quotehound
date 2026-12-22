@@ -4,14 +4,14 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import type { CustomerProfile } from '@quotehound/shared';
+import type { CustomerProfile, Locale } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CustomerGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
 import { diff, noteChanges } from '../auth/audit';
 import { Roles } from '../auth/roles';
 import { f, RateLimiter, zod } from '../common/http';
 import { asLocale, escapeLike, isDuplicate, newToken, sha256 } from '../common/util';
-import { DB, type Db } from '../db/database';
+import { DB, type Db, type Executor } from '../db/database';
 import { env } from '../env';
 import { MailService } from '../mail/mail.service';
 import { buyerText, layout } from '../mail/templates';
@@ -23,17 +23,21 @@ const RegisterBody = Profile.extend({ email: f.email, password: f.password, loca
 const LoginBody = z.object({ email: f.email, password: z.string().max(200) });
 const ForgotBody = z.object({ email: f.email, locale: f.locale.default('en') });
 const ResetBody = z.object({ token: z.string().max(100), password: f.password });
+const VerifyBody = z.object({ token: z.string().max(100) });
+const ResendBody = z.object({ locale: f.locale.default('en') });
 const PasswordBody = z.object({ current: z.string().max(200), next: f.password });
 const AdminBody = Profile.extend({
   tier: f.text(64),
   approvalStatus: z.enum(['pending', 'approved', 'rejected']),
   taxExempt: z.boolean(),
   merchantNote: f.optionalText(5000),
+  /** True when staff confirmed the address another way, e.g. by phone. It is never taken back here. */
+  emailVerified: z.boolean().optional(),
 });
 const ListQuery = f.page.extend({ approval: z.enum(['pending', 'approved', 'rejected']).optional() });
 
 const profile = (c: Customer): CustomerProfile => ({
-  id: c.id, email: c.email, contactName: c.contact_name, companyName: c.company_name, country: c.country, phone: c.phone, tier: c.tier, approvalStatus: c.approval_status,
+  id: c.id, email: c.email, contactName: c.contact_name, companyName: c.company_name, country: c.country, phone: c.phone, tier: c.tier, approvalStatus: c.approval_status, emailVerified: !!c.email_verified_at,
 });
 const columns = (p: z.output<typeof Profile>) => ({ contact_name: p.contactName, company_name: p.companyName, country: p.country, phone: p.phone });
 
@@ -77,6 +81,7 @@ export class CustomerAuthController {
             button: { label: '去审核 / Review', url: `${env.appUrl}/admin/customers` },
           }),
         });
+        await this.sendVerification(trx, { id: Number(r.insertId), email: b.email }, b.locale, site.siteName);
         return Number(r.insertId);
       });
     } catch (e) {
@@ -84,6 +89,39 @@ export class CustomerAuthController {
       throw e;
     }
     await this.sessions.start(res, 'customer', id);
+    return { ok: true };
+  }
+
+  private async sendVerification(db: Executor, c: { id: number; email: string }, locale: Locale, siteName: string): Promise<void> {
+    const token = newToken();
+    const t = buyerText[locale];
+    await db.insertInto('password_resets').values({ token_hash: sha256(token), customer_id: c.id, purpose: 'verify', expires_at: new Date(Date.now() + 3 * 86_400_000) }).execute();
+    await this.mail.queue(db, {
+      to: c.email,
+      subject: `${t.verify} — ${siteName}`,
+      html: layout({ siteName, heading: t.verify, paragraphs: [t.verifyBody], button: { label: t.verifyButton, url: `${env.appUrl}/${locale}/account/verify?token=${token}` } }),
+    });
+  }
+
+  @Post('verify/resend')
+  @HttpCode(200)
+  async resendVerification(@Viewer() me: Customer | null, @Body(zod(ResendBody)) b: z.output<typeof ResendBody>) {
+    if (!me) throw new UnauthorizedException('Please sign in');
+    if (me.email_verified_at) return { ok: true };
+    if (!this.mail.provider) throw new BadRequestException({ message: 'This site cannot send email; please contact us', code: 'mail_off' });
+    this.limiter.take(`verify:${me.id}`, 3, 60);
+    await this.sendVerification(this.db, me, b.locale, (await this.settings.site()).siteName);
+    return { ok: true };
+  }
+
+  /** Called by a button, not by opening the link: mail scanners open links on their own. */
+  @Post('verify')
+  @HttpCode(200)
+  async verify(@Body(zod(VerifyBody)) b: z.output<typeof VerifyBody>) {
+    const row = await this.db.selectFrom('password_resets').selectAll().where('token_hash', '=', sha256(b.token)).where('purpose', '=', 'verify').where('expires_at', '>', new Date()).executeTakeFirst();
+    if (!row) throw new BadRequestException({ message: 'This link has expired; request a new one', code: 'reset_expired' });
+    await this.db.updateTable('customers').set({ email_verified_at: new Date() }).where('id', '=', row.customer_id).where('email_verified_at', 'is', null).execute();
+    await this.db.deleteFrom('password_resets').where('customer_id', '=', row.customer_id).where('purpose', '=', 'verify').execute();
     return { ok: true };
   }
 
@@ -132,9 +170,11 @@ export class CustomerAuthController {
   @Post('reset')
   @HttpCode(200)
   async reset(@Body(zod(ResetBody)) b: z.output<typeof ResetBody>, @Res({ passthrough: true }) res: Response) {
-    const row = await this.db.selectFrom('password_resets').selectAll().where('token_hash', '=', sha256(b.token)).where('expires_at', '>', new Date()).executeTakeFirst();
+    const password_hash = await hashPassword(b.password);
+    const row = await this.db.selectFrom('password_resets').selectAll().where('token_hash', '=', sha256(b.token)).where('purpose', '=', 'reset').where('expires_at', '>', new Date()).executeTakeFirst();
     if (!row) throw new BadRequestException({ message: 'This link has expired; request a new one', code: 'reset_expired' });
-    await this.db.updateTable('customers').set({ password_hash: await hashPassword(b.password) }).where('id', '=', row.customer_id).execute();
+    // The link went to the address, so this proves who owns it as well.
+    await this.db.updateTable('customers').set((eb) => ({ password_hash, email_verified_at: eb.fn.coalesce('email_verified_at', eb.val(new Date())) })).where('id', '=', row.customer_id).execute();
     await this.db.deleteFrom('password_resets').where('customer_id', '=', row.customer_id).execute();
     await this.sessions.endAll('customer', row.customer_id);
     await this.sessions.start(res, 'customer', row.customer_id);
@@ -227,10 +267,11 @@ export class AdminCustomersController {
       const c = await trx.selectFrom('customers').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
       if (!c) throw new NotFoundException('Customer not found');
       const values = { ...columns(b), tier: b.tier, approval_status: b.approvalStatus, tax_exempt: b.taxExempt ? 1 : 0, merchant_note: b.merchantNote };
-      noteChanges(diff(c, values));
+      const verified = b.emailVerified && !c.email_verified_at ? { email_verified_at: new Date() } : {};
+      noteChanges(diff(c, { ...values, ...verified }));
       await trx
         .updateTable('customers')
-        .set(values)
+        .set({ ...values, ...verified })
         .where('id', '=', id)
         .execute();
       if (b.approvalStatus === 'approved' && c.approval_status !== 'approved') {

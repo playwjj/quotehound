@@ -17,7 +17,7 @@ import { env } from '../env';
 import { READ_ONLY, ROLES } from './roles';
 
 export type Customer = Selectable<CustomersTable>;
-export interface Admin { id: number; email: string; name: string; role: Role }
+export interface Admin { id: number; email: string; name: string; role: Role; twoFactor: boolean }
 type Kind = 'admin' | 'customer';
 
 const COOKIE: Record<Kind, string> = { admin: 'qh_admin', customer: 'qh_customer' };
@@ -84,7 +84,8 @@ export class Sessions {
   async admin(req: Request): Promise<Admin | null> {
     const id = await this.userId(req, 'admin');
     if (!id) return null;
-    return (await this.db.selectFrom('admins').select(['id', 'email', 'name', 'role']).where('id', '=', id).executeTakeFirst()) ?? null;
+    const a = await this.db.selectFrom('admins').select(['id', 'email', 'name', 'role', 'totp_secret']).where('id', '=', id).executeTakeFirst();
+    return a ? { id: a.id, email: a.email, name: a.name, role: a.role, twoFactor: !!a.totp_secret } : null;
   }
 
   async customer(req: Request): Promise<Customer | null> {

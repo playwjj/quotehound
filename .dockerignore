@@ -8,3 +8,5 @@ node_modules
 .git
 uploads
 docs
+e2e/output
+backups

@@ -13,16 +13,17 @@ type Decimal0 = ColumnType<string, string | undefined, string>;
 /** Nullable column that starts empty. */
 type Later<T> = ColumnType<T | null, T | null | undefined, T | null>;
 
-export interface AdminsTable { id: Generated<number>; email: string; name: string; role: Generated<'admin' | 'sales' | 'finance'>; password_hash: string; created_at: Created }
+export interface AdminsTable { id: Generated<number>; email: string; name: string; role: Generated<'admin' | 'sales' | 'finance'>; password_hash: string; totp_secret: Later<string>; totp_step: Later<number>; created_at: Created }
 export interface AuditLogTable { id: Generated<number>; admin_id: number | null; admin_name: string; action: string; target_id: number | null; changes: Json; ip: string | null; created_at: Created }
 export interface SessionsTable { token_hash: string; kind: 'admin' | 'customer'; user_id: number; expires_at: Date; created_at: Created }
-export interface PasswordResetsTable { token_hash: string; customer_id: number; expires_at: Date }
+export interface PasswordResetsTable { token_hash: string; customer_id: number; purpose: Generated<'reset' | 'verify'>; expires_at: Date }
 export interface SettingsTable { key: string; value: string; updated_at: Created }
 export interface CountersTable { name: string; value: number }
 
 export interface CustomersTable {
   id: Generated<number>;
   email: string;
+  email_verified_at: Later<Date>;
   contact_name: string | null;
   company_name: string | null;
   country: string | null;

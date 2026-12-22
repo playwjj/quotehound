@@ -170,7 +170,15 @@
     "pending": "您的批发账号正在审核中，期间可以正常询价。",
     "approved": "批发账号已通过审核，目录中显示您的专属价格。",
     "rejected": "您的批发账号申请未通过，仍可正常询价。",
-    "reorder": "再次询价"
+    "reorder": "再次询价",
+    "unverified": "请点击我们发送到 {email} 的链接，确认您的邮箱。",
+    "resend": "重新发送",
+    "resent": "新的链接已发送。",
+    "verify": "确认您的邮箱",
+    "verifyText": "点击下方按钮即可完成确认。",
+    "verifyButton": "确认邮箱",
+    "verified": "谢谢，您的邮箱已确认。",
+    "continue": "进入我的账户"
   },
   "blog": {
     "title": "新闻",
@@ -204,6 +212,7 @@
     "unavailable": "询价篮中有产品已下架。",
     "variant_required": "请为每个产品选择规格。",
     "below_moq": "有产品低于起订量。",
-    "no_sample": "该产品暂不提供样品。"
+    "no_sample": "该产品暂不提供样品。",
+    "mail_off": "本站暂时无法发送邮件，请直接联系我们。"
   }
 }

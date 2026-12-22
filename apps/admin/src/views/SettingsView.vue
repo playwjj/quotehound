@@ -54,7 +54,7 @@ const checkChat = () => {
 // ---- mail, admins, CatalogHound
 interface MailRow { id: number; recipient: string; subject: string; status: string; error: string | null; createdAt: string }
 const emails = ref<MailRow[]>([]);
-const admins = ref<Array<{ id: number; email: string; name: string; role: string }>>([]);
+const admins = ref<Array<{ id: number; email: string; name: string; role: string; twoFactor: boolean }>>([]);
 interface Sync { configured: boolean; running: boolean; finishedAt: string | null; error: string | null; result: { updated: number; unchanged: number; hidden: number; warnings: string[] } | null }
 const sync = ref<Sync | null>(null);
 const MAIL: Record<string, string> = { queued: '等待发送', sent: '已发送', failed: '发送失败', skipped: '未配置邮件，未发送' };
@@ -81,6 +81,10 @@ const addAdmin = async () => {
   }
 };
 const setRole = (a: { id: number }, role: string) => attempt(() => api.put(`/admins/${a.id}`, { role }), '角色已修改，立即生效').finally(loadAdmins);
+const resetTwoFactor = async (a: { id: number; email: string }) => {
+  if (!(await ElMessageBox.confirm('请先当面或打电话确认是本人要求。关闭后，此账号只凭密码就能登录，直到本人重新开启。', `关闭 ${a.email} 的两步验证？`, { type: 'warning' }).catch(() => false))) return;
+  if (await attempt(() => api.del(`/admins/${a.id}/two-factor`), '已关闭')) await loadAdmins();
+};
 const removeAdmin = async (a: { id: number; email: string }) => {
   if (!(await ElMessageBox.confirm('该账号会立即退出登录。', `删除账号 ${a.email}？`, { type: 'warning' }).catch(() => false))) return;
   if (await attempt(() => api.del(`/admins/${a.id}`), '已删除')) await loadAdmins();
@@ -107,6 +111,11 @@ const removeAdmin = async (a: { id: number; email: string }) => {
           </div>
           <el-form-item label="Logo（同时用于 PDF）"><ImagePicker v-model="logo" single /></el-form-item>
           <el-form-item label="一句话介绍"><LocalText v-model="s.tagline" /></el-form-item><el-form-item label="首页 SEO 描述"><LocalText v-model="s.seoDescription" /></el-form-item>
+          <h2>数据保留 <span class="muted">0 为永久保留，否则至少 30 天；超过天数的记录会永久删除</span></h2>
+          <div class="grid2">
+            <el-form-item label="已发邮件和已处理的邮件询价保留天数"><el-input-number v-model="s.mailRetentionDays" :min="0" :max="3650" /></el-form-item>
+            <el-form-item label="操作记录保留天数"><el-input-number v-model="s.auditRetentionDays" :min="0" :max="3650" /></el-form-item>
+          </div>
         </el-form>
       </el-tab-pane>
       <el-tab-pane name="home" label="首页与导航">
@@ -148,7 +157,7 @@ const removeAdmin = async (a: { id: number; email: string }) => {
         </el-form>
       </el-tab-pane>
       <el-tab-pane name="bank" label="收款账户">
-        <p class="muted">开形式发票时选择。已开具的发票保留当时的账户信息。</p>
+        <p class="muted">开形式发票时选择。已开具的发票保留当时的账户信息。修改账户后，系统会给所有管理员发邮件提醒{{ mailProvider ? '' : '（邮件未配置，目前不会发出）' }}。</p>
         <el-form v-for="(b, i) in s.bankAccounts" :key="i" label-position="top" class="panel">
           <div class="grid2">
             <el-form-item label="内部名称"><el-input v-model="b.label" /></el-form-item><el-form-item label="币种"><el-select v-model="b.currency"><el-option v-for="c in currencies" :key="c" :value="c" /></el-select></el-form-item>
@@ -168,7 +177,7 @@ const removeAdmin = async (a: { id: number; email: string }) => {
             <el-form-item label="接收询价单号的属性 key（可选）"><el-input v-model="s.chatField" placeholder="inquiries" /></el-form-item>
           </div>
           <p class="muted">要让客服看到客户的询价单号和状态，请先在 ChatHound“自定义属性”中新建一个文本类客户属性，并允许访客填写，再把它的 key 填在上面。内容经客户浏览器传递，客户可以改动，谈价前请在本系统核对。</p>
-          <p>已登录客户的身份验证：{{ features.chatIdentity ? '已启用，仅对审核通过的客户生效' : '未启用（CHATHOUND_IDENTITY_SECRET），客服看到的邮箱均为未验证' }}</p>
+          <p>已登录客户的身份验证：{{ features.chatIdentity ? '已启用，仅对审核通过且邮箱已验证的客户生效' : '未启用（CHATHOUND_IDENTITY_SECRET），客服看到的邮箱均为未验证' }}</p>
           <el-button :disabled="!s.chatUrl || !s.chatChannel" @click="checkChat">检测连接</el-button>
           <el-alert v-if="chat" :type="chat.fieldFound === false ? 'warning' : 'success'" :closable="false" style="margin-top: 12px" :title="chat.fieldFound === false ? `已连接“${chat.storeName}”，但没有找到可由访客填写的属性“${s.chatField}”。客户的身份信息会因此传不过去，请先创建该属性或清空此项。` : `已连接“${chat.storeName}”，保存后生效。`" />
         </el-form>
@@ -198,7 +207,7 @@ const removeAdmin = async (a: { id: number; email: string }) => {
       </el-tab-pane>
       <el-tab-pane name="admins" label="员工账号">
         <section class="panel">
-          <el-table :data="admins" size="small"><el-table-column prop="name" label="姓名" /><el-table-column prop="email" label="邮箱" /><el-table-column label="角色" width="150"><template #default="{ row }"><el-select v-if="row.id !== session.admin?.id" :model-value="row.role" size="small" @change="setRole(row, $event)"><el-option v-for="(label, r) in ROLE" :key="r" :value="r" :label="label" /></el-select><template v-else>{{ ROLE[row.role] }}（我）</template></template></el-table-column><el-table-column width="80"><template #default="{ row }"><el-button v-if="row.id !== session.admin?.id" link type="danger" @click="removeAdmin(row)">删除</el-button></template></el-table-column></el-table>
+          <el-table :data="admins" size="small"><el-table-column prop="name" label="姓名" /><el-table-column prop="email" label="邮箱" /><el-table-column label="角色" width="150"><template #default="{ row }"><el-select v-if="row.id !== session.admin?.id" :model-value="row.role" size="small" @change="setRole(row, $event)"><el-option v-for="(label, r) in ROLE" :key="r" :value="r" :label="label" /></el-select><template v-else>{{ ROLE[row.role] }}（我）</template></template></el-table-column><el-table-column label="两步验证" width="140"><template #default="{ row }">{{ row.twoFactor ? '已开启' : '未开启' }} <el-button v-if="row.twoFactor && row.id !== session.admin?.id" link type="primary" @click="resetTwoFactor(row)">关闭</el-button></template></el-table-column><el-table-column width="80"><template #default="{ row }"><el-button v-if="row.id !== session.admin?.id" link type="danger" @click="removeAdmin(row)">删除</el-button></template></el-table-column></el-table>
           <form class="toolbar" style="margin-top: 16px" @submit.prevent="addAdmin"><el-input v-model="newAdmin.name" placeholder="姓名" style="width: 140px" /><el-input v-model="newAdmin.email" placeholder="邮箱" style="width: 200px" /><el-input v-model="newAdmin.password" type="password" placeholder="初始密码（至少 10 位）" autocomplete="new-password" style="width: 200px" /><el-select v-model="newAdmin.role" style="width: 110px" aria-label="角色"><el-option v-for="(label, r) in ROLE" :key="r" :value="r" :label="label" /></el-select><el-button native-type="submit">添加账号</el-button></form>
           <p class="muted">业务员：报价、邮件询价、客户、开发票。财务：发票、作废、登记收款，报价只读。管理员：全部，包括商品、价格、设置和账号。</p>
         </section>

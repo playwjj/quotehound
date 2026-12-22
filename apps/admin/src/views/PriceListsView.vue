@@ -3,10 +3,12 @@ import { applyDiscountPct, formatAmount, isMoney, type SiteSettings } from '@quo
 import { ElMessageBox } from 'element-plus';
 import { computed, reactive, ref } from 'vue';
 import { api, attempt } from '../api';
+import ImportDialog from '../components/ImportDialog.vue';
 import ProductSelect, { type ProductHit } from '../components/ProductSelect.vue';
 import { currencies, trim } from '../labels';
 interface PriceList { id: number; name: string; tier: string; currency: string; taxInclusive: boolean; discountPct: string | null; rowCount: number }
 interface Entry { productId: number; variantId: number | null; name: string; variantName: string | null; sku: string | null; basePrice: string | null; tiers: Array<{ minQty: number; unitPrice: string | null; discountPct: string | null }> }
+const importing = ref(false);
 const site = ref<SiteSettings | null>(null);
 const lists = ref<PriceList[]>([]);
 const current = ref<PriceList | null>(null);
@@ -78,7 +80,7 @@ async function saveEntry(tiers = edit.tiers) {
     </el-table>
   </section>
   <section v-if="current" class="panel">
-    <div class="page-head"><h1 style="font-size: 16px">{{ current.name }}：单品价格</h1><ProductSelect @pick="addProduct" /></div>
+    <div class="page-head"><h1 style="font-size: 16px">{{ current.name }}：单品价格</h1><span style="display: flex; gap: 8px"><el-button @click="importing = true">导入 / 导出 CSV</el-button><ProductSelect @pick="addProduct" /></span></div>
     <el-table :data="entries" empty-text="没有单独定价的商品，搜索商品即可添加">
       <el-table-column label="商品"><template #default="{ row }">{{ row.name }}<template v-if="row.variantName"> / {{ row.variantName }}</template><div class="muted">{{ row.sku }}</div></template></el-table-column>
       <el-table-column label="价格档"><template #default="{ row }"><div v-for="t in row.tiers" :key="t.minQty" class="muted">≥ {{ t.minQty }}：{{ t.unitPrice ? formatAmount(t.unitPrice, current!.currency) : `基准价减 ${trim(t.discountPct)}%` }}</div></template></el-table-column>
@@ -86,6 +88,12 @@ async function saveEntry(tiers = edit.tiers) {
     </el-table>
   </section>
 
+  <ImportDialog
+    v-if="current" v-model="importing" :title="`导入价格：${current.name}（${current.currency}）`" :path="`/price-lists/${current.id}/import`" :export-url="`/api/admin/price-lists/${current.id}/prices.csv`"
+    columns="SKU,规格,起始数量,单价,折扣" example="BOLT-M8,,500,0.11,&#13;&#10;BOLT-M8,,5000,0.09,"
+    :hints="['每行一档价格，单价和折扣（基准价减百分之几）二选一。', '文件中出现的商品，价格档会整体替换为文件内容；没有出现的商品保持不变。', '规格留空表示适用于所有规格，也可以直接在 SKU 列填规格的 SKU。', '选择文件后先显示检查结果，确认后才写入；任何一行有错都不会导入。']"
+    @done="load"
+  />
   <el-dialog v-model="form.open" :title="form.id ? '编辑价目表' : '新建价目表'" width="460px">
     <el-form label-position="top">
       <el-form-item label="名称" required><el-input v-model="form.name" /></el-form-item>

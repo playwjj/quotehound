@@ -37,12 +37,12 @@ export class ChatController {
   }
 
   /**
-   * ChatHound treats a signed visitor as that customer. Registration does not prove
-   * who owns the address, so only customers the merchant approved are vouched for.
+   * ChatHound treats a signed visitor as that customer, so the merchant must have approved
+   * the account and the address must be confirmed as theirs.
    */
   private signature(me: Customer): Pick<ChatIdentity, 'expires' | 'identifierHash'> {
     const secret = process.env.CHATHOUND_IDENTITY_SECRET;
-    if (!secret || me.approval_status !== 'approved') return {};
+    if (!secret || me.approval_status !== 'approved' || !me.email_verified_at) return {};
     // The same value all day: the widget sends an identity again whenever it changes.
     const expires = (Math.floor(Date.now() / 1000 / DAY) + 2) * DAY;
     return { expires, identifierHash: signIdentity(secret, me.email, expires) };

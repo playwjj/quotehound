@@ -4,11 +4,14 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { LOCALES, ROLES, STANDARD_TIER, pickText, whatsappUrl, type AuditEntry, type Change, type Page, type PublicSite } from '@quotehound/shared';
+import { LOCALES, ROLES, STANDARD_TIER, pickText, whatsappUrl, type AuditEntry, type Change, type Page, type PublicSite, type SiteSettings } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CurrentAdmin, Sessions, type Admin } from '../auth/sessions';
+import { matchStep, newSecret, otpauthUrl } from '../auth/totp';
+import { layout } from '../mail/templates';
+import { env } from '../env';
 import { AuditInterceptor, diff, noteChanges } from '../auth/audit';
-import { Roles } from '../auth/roles';
+import { ReadOnly, Roles } from '../auth/roles';
 import { f, RateLimiter, safeUrl, zod } from '../common/http';
 import { asLocale, escapeLike, parseJson } from '../common/util';
 import { DB, type Db, type Executor } from '../db/database';
@@ -24,6 +27,9 @@ const timezone = z.string().refine((tz) => {
     return false;
   }
 }, 'is not a known timezone');
+
+/** Days to keep a log; 0 = forever. Short values would lose what staff still need. */
+const retention = z.number().int().max(3650).refine((n) => n === 0 || n >= 30, 'must be 0 or at least 30 days');
 
 const SettingsBody = z
   .object({
@@ -68,6 +74,8 @@ const SettingsBody = z
     reminderDays: z.number().int().min(0).max(60),
     pendingReminderDays: z.number().int().min(0).max(60),
     quotedReminderDays: z.number().int().min(0).max(60),
+    mailRetentionDays: retention,
+    auditRetentionDays: retention,
   })
   .partial();
 
@@ -80,7 +88,10 @@ const SetupBody = z.object({
   defaultLocale: f.locale,
   timezone,
 });
-const LoginBody = z.object({ email: f.email, password: z.string().max(200) });
+const code = z.string().trim().max(10);
+const LoginBody = z.object({ email: f.email, password: z.string().max(200), code: code.optional() });
+const EnableBody = z.object({ secret: z.string().regex(/^[A-Z2-7]{32}$/), code, password: z.string().max(200) });
+const DisableBody = z.object({ code, password: z.string().max(200) });
 const AdminBody = z.object({ email: f.email, name: f.text(128), password: f.password, role: z.enum(ROLES) });
 const RoleBody = z.object({ role: z.enum(ROLES) });
 const PasswordBody = z.object({ current: z.string().max(200), next: f.password });
@@ -89,7 +100,7 @@ const AuditQuery = f.page.extend({ adminId: f.id.optional() });
 
 @Controller('api/site')
 export class SiteController {
-  constructor(private readonly settings: SettingsService, private readonly media: MediaService) {}
+  constructor(private readonly settings: SettingsService, private readonly media: MediaService, private readonly mail: MailService) {}
 
   @Get()
   async site(@Query('locale') rawLocale?: string): Promise<PublicSite> {
@@ -107,6 +118,7 @@ export class SiteController {
       contactEmail: s.contactEmail,
       contactPhone: s.contactPhone,
       whatsapp: s.whatsapp,
+      sendsMail: !!this.mail.provider,
       chat: s.chatUrl && s.chatChannel ? { url: s.chatUrl, channel: s.chatChannel } : null,
       logo: refs.get(s.logoMediaId ?? 0) ?? null,
       themeColor: s.themeColor,
@@ -183,9 +195,67 @@ export class AdminAuthController {
     if (!admin || !(await verifyPassword(body.password, admin.password_hash))) {
       throw new UnauthorizedException('Wrong email or password');
     }
+    if (admin.totp_secret) {
+      if (!body.code) throw new UnauthorizedException({ message: 'Enter the code from your authenticator app', code: 'two_factor' });
+      await this.useCode(admin, body.code);
+    }
     this.limiter.clear(key);
     await this.sessions.start(res, 'admin', admin.id);
     await this.audit.write(admin, 'POST auth/login', admin.id, [], req.ip);
+    return { ok: true };
+  }
+
+  /** Accepts a code once; guesses are limited per account, whatever address they come from. */
+  private async useCode(admin: { id: number; totp_secret: string | null; totp_step: number | null }, given: string): Promise<void> {
+    const key = `two-factor:${admin.id}`;
+    this.limiter.take(key, 10, 15);
+    const step = admin.totp_secret ? matchStep(admin.totp_secret, given, admin.totp_step) : null;
+    const spent = step && (await this.db.updateTable('admins').set({ totp_step: step }).where('id', '=', admin.id)
+      .where((eb) => eb.or([eb('totp_step', 'is', null), eb('totp_step', '<', step)])).executeTakeFirst());
+    if (!spent || !spent.numUpdatedRows) throw new BadRequestException({ message: 'The code is wrong or was already used', code: 'two_factor_wrong' });
+    this.limiter.clear(key);
+  }
+
+  private async confirmPassword(id: number, password: string) {
+    this.limiter.take(`admin-confirm:${id}`, 10, 15);
+    const row = await this.db.selectFrom('admins').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+    if (!(await verifyPassword(password, row.password_hash))) throw new BadRequestException('Current password is wrong');
+    this.limiter.clear(`admin-confirm:${id}`);
+    return row;
+  }
+
+  /** A fresh secret; nothing changes until a code made from it is confirmed. */
+  @Post('two-factor/new')
+  @HttpCode(200)
+  @UseGuards(AdminGuard)
+  @ReadOnly()
+  async newTwoFactor(@CurrentAdmin() me: Admin) {
+    const secret = newSecret();
+    return { secret, url: otpauthUrl(secret, (await this.settings.site()).siteName, me.email) };
+  }
+
+  @Post('two-factor')
+  @HttpCode(200)
+  @UseGuards(AdminGuard)
+  @Roles('sales', 'finance')
+  async enableTwoFactor(@CurrentAdmin() me: Admin, @Body(zod(EnableBody)) b: z.output<typeof EnableBody>, @Res({ passthrough: true }) res: Response) {
+    const row = await this.confirmPassword(me.id, b.password);
+    if (row.totp_secret) throw new ConflictException('Two-step sign-in is already on');
+    const step = matchStep(b.secret, b.code, null);
+    if (!step) throw new BadRequestException({ message: 'The code is wrong; check that the phone shows the right time', code: 'two_factor_wrong' });
+    await this.db.updateTable('admins').set({ totp_secret: b.secret, totp_step: step }).where('id', '=', me.id).execute();
+    await this.sessions.endAll('admin', me.id);
+    await this.sessions.start(res, 'admin', me.id);
+    return { ok: true };
+  }
+
+  @Post('two-factor/off')
+  @HttpCode(200)
+  @UseGuards(AdminGuard)
+  @Roles('sales', 'finance')
+  async disableTwoFactor(@CurrentAdmin() me: Admin, @Body(zod(DisableBody)) b: z.output<typeof DisableBody>) {
+    await this.useCode(await this.confirmPassword(me.id, b.password), b.code);
+    await this.db.updateTable('admins').set({ totp_secret: null, totp_step: null }).where('id', '=', me.id).execute();
     return { ok: true };
   }
 
@@ -229,12 +299,31 @@ export class AdminSettingsController {
   }
 
   @Put('settings')
-  async put(@Body(zod(SettingsBody)) body: z.output<typeof SettingsBody>) {
+  async put(@CurrentAdmin() me: Admin, @Body(zod(SettingsBody)) body: z.output<typeof SettingsBody>, @Req() req: Request) {
     const before = await this.settings.site();
     const next = { ...before, ...body };
     if (!next.locales.includes(next.defaultLocale)) throw new BadRequestException('The default language must be enabled');
-    noteChanges(diff(before, body));
-    return this.settings.update(body);
+    const changes = diff(before, body);
+    noteChanges(changes);
+    const saved = await this.settings.update(body);
+    if (changes.some((c) => c.field === 'bankAccounts')) await this.warnAboutBankAccounts(me, saved, req.ip);
+    return saved;
+  }
+
+  /** Buyers pay into these accounts: a change nobody expected has to be noticed the same day. */
+  private async warnAboutBankAccounts(me: Admin, site: SiteSettings, ip: string | undefined): Promise<void> {
+    const admins = await this.db.selectFrom('admins').select('email').where('role', '=', 'admin').execute();
+    const heading = '收款账户已修改 / Bank accounts changed';
+    const html = layout({
+      siteName: site.siteName, heading,
+      paragraphs: [
+        `${me.name} (${me.email}) 修改了收款账户，IP ${ip?.replace(/^::ffff:/, '') ?? '?'}。如果不是您或同事操作，请立即检查账户、修改密码。`,
+        `${me.name} changed the bank accounts printed on invoices. If this was unexpected, check them and change your passwords now.`,
+      ],
+      rows: site.bankAccounts.map((b) => [`${b.label} (${b.currency})`, `${b.beneficiary}, ${b.bankName}, …${b.accountNumber.slice(-4)}`]),
+      button: { label: '检查收款账户 / Review', url: `${env.appUrl}/admin/settings?tab=bank` },
+    });
+    for (const a of admins) await this.mail.queue(this.db, { to: a.email, subject: `${heading} — ${site.siteName}`, html });
   }
 
   @Post('settings/test-email')
@@ -275,7 +364,8 @@ export class AdminSettingsController {
   @Get('admins')
   @Roles()
   admins() {
-    return this.db.selectFrom('admins').select(['id', 'email', 'name', 'role', 'created_at as createdAt']).orderBy('id').execute();
+    return this.db.selectFrom('admins').select(['id', 'email', 'name', 'role', 'created_at as createdAt']).select((eb) => eb('totp_secret', 'is not', null).as('two_factor')).orderBy('id').execute()
+      .then((rows) => rows.map(({ two_factor, ...r }) => ({ ...r, twoFactor: !!two_factor })));
   }
 
   @Post('admins')
@@ -292,6 +382,17 @@ export class AdminSettingsController {
   async setRole(@CurrentAdmin() me: Admin, @Param('id', ParseIntPipe) id: number, @Body(zod(RoleBody)) body: z.output<typeof RoleBody>) {
     if (id === me.id) throw new BadRequestException('You cannot change your own role');
     await this.changeStaff(id, me, (trx) => trx.updateTable('admins').set({ role: body.role }).where('id', '=', id).execute(), { role: body.role });
+    return { ok: true };
+  }
+
+  /** For a colleague who lost their phone. */
+  @Delete('admins/:id/two-factor')
+  async resetTwoFactor(@CurrentAdmin() me: Admin, @Param('id', ParseIntPipe) id: number) {
+    if (id === me.id) throw new BadRequestException('Turn it off under "My account"');
+    const target = await this.db.selectFrom('admins').select('email').where('id', '=', id).executeTakeFirst();
+    if (!target) throw new NotFoundException('Account not found');
+    noteChanges([{ item: target.email, field: 'two_factor', from: 'on', to: 'off' }]);
+    await this.db.updateTable('admins').set({ totp_secret: null, totp_step: null }).where('id', '=', id).execute();
     return { ok: true };
   }
 

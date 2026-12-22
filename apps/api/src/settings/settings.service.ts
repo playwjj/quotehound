@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   reminderDays: 3,
   pendingReminderDays: 1,
   quotedReminderDays: 3,
+  mailRetentionDays: 0,
+  auditRetentionDays: 0,
 };
 
 @Injectable()
@@ -67,5 +69,16 @@ export class SettingsService {
     const next = { ...(await this.site()), ...patch };
     await this.write('site', next);
     return next;
+  }
+
+  /** Deletes logs older than the merchant chose to keep; mails still waiting stay. */
+  async purgeLogs(now = Date.now()): Promise<void> {
+    const { mailRetentionDays, auditRetentionDays } = await this.site();
+    const before = (days: number) => new Date(now - days * 86_400_000);
+    if (mailRetentionDays > 0) {
+      await this.db.deleteFrom('emails').where('status', '!=', 'queued').where('created_at', '<', before(mailRetentionDays)).execute();
+      await this.db.deleteFrom('inbound_emails').where('status', '!=', 'new').where('created_at', '<', before(mailRetentionDays)).execute();
+    }
+    if (auditRetentionDays > 0) await this.db.deleteFrom('audit_log').where('created_at', '<', before(auditRetentionDays)).execute();
   }
 }
