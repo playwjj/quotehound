@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { formatMoney, type AdminQuoteSummary, type Page } from '@quotehound/shared';
 import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { api, attempt } from '../api';
 import { PAYMENT, QUOTE, time } from '../labels';
 const router = useRouter();
-const query = reactive({ page: 1, pageSize: 20, q: '', status: '' });
+const route = useRoute();
+/** A status, or 'followup' for everything that needs attention. */
+const tab = ref(route.query.view === 'followup' ? 'followup' : '');
+const query = reactive({ page: 1, pageSize: 20, q: String(route.query.q ?? ''), kind: '' });
 const list = ref<(Page<AdminQuoteSummary> & { counts: Record<string, number> }) | null>(null);
 const loading = ref(false);
 async function load(page = 1) {
   query.page = page;
   loading.value = true;
-  await attempt(async () => (list.value = await api.get('/quotes', query)));
+  await attempt(async () => (list.value = await api.get('/quotes', { ...query, ...(tab.value === 'followup' ? { view: 'followup' } : { status: tab.value }) })));
   loading.value = false;
 }
 void load();
@@ -20,14 +23,16 @@ void load();
 <template>
   <div class="page-head"><h1>询价与报价</h1></div>
   <div class="toolbar">
-    <el-radio-group v-model="query.status" @change="load()">
+    <el-radio-group v-model="tab" @change="load()">
       <el-radio-button value="">全部</el-radio-button>
+      <el-radio-button value="followup">待跟进 {{ list?.counts.followup ?? 0 }}</el-radio-button>
       <el-radio-button v-for="([label], s) in QUOTE" :key="s" :value="s">{{ label }} {{ list?.counts[s] ?? 0 }}</el-radio-button>
     </el-radio-group>
+    <el-select v-model="query.kind" :empty-values="[null, undefined]" style="width: 110px" aria-label="类型" @change="load()"><el-option value="" label="所有类型" /><el-option value="bulk" label="大货" /><el-option value="sample" label="样品" /></el-select>
     <el-input v-model="query.q" placeholder="单号、邮箱、公司" clearable style="width: 220px" @change="load()" />
   </div>
   <el-table v-loading="loading" :data="list?.data" row-key="id" style="cursor: pointer" empty-text="暂无询价单" @row-click="(r: AdminQuoteSummary) => router.push(`/quotes/${r.id}`)">
-    <el-table-column label="单号" width="140"><template #default="{ row }"><router-link :to="`/quotes/${row.id}`" @click.stop>{{ row.number }}</router-link></template></el-table-column>
+    <el-table-column label="单号" width="170"><template #default="{ row }"><router-link :to="`/quotes/${row.id}`" @click.stop>{{ row.number }}</router-link> <el-tag v-if="row.kind === 'sample'" size="small" type="info">样品</el-tag><div v-if="row.followUpOn" class="muted">跟进 {{ row.followUpOn }}</div></template></el-table-column>
     <el-table-column label="客户" min-width="200"><template #default="{ row }">{{ row.company || row.email }}<div class="muted">{{ [row.company && row.email, row.country].filter(Boolean).join(' · ') }}</div></template></el-table-column>
     <el-table-column prop="lineCount" label="品项" width="70" align="right" />
     <el-table-column label="金额" width="150" align="right"><template #default="{ row }">{{ row.total ? formatMoney(row.total, row.currency) : '—' }}</template></el-table-column>

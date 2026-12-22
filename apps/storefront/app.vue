@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { whatsappUrl } from '@quotehound/shared';
 const { t, locale, locales } = useI18n();
 const localePath = useLocalePath();
 const switchLocalePath = useSwitchLocalePath();
@@ -81,6 +82,7 @@ const nav = computed(() => [
         </div>
         <div class="space-y-1">
           <p v-if="site?.contactEmail"><a :href="`mailto:${site.contactEmail}`" class="hover:text-brand">{{ site.contactEmail }}</a></p>
+          <p v-if="whatsappUrl(site?.whatsapp, '')"><a :href="whatsappUrl(site?.whatsapp, '')!" target="_blank" rel="noopener" class="hover:text-brand">WhatsApp: {{ site?.whatsapp }}</a></p>
           <p v-if="site?.contactPhone"><a :href="`tel:${site.contactPhone}`" class="hover:text-brand">{{ site.contactPhone }}</a></p>
         </div>
       </div>

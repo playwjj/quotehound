@@ -30,6 +30,16 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 export const INCOTERMS = ['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'DAP', 'DDP'] as const;
 export type Incoterm = (typeof INCOTERMS)[number];
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'CNY', 'HKD', 'JPY', 'SGD', 'AUD', 'CAD', 'MYR'] as const;
+/** `sample` orders skip the MOQ; their fee can be credited on a later bulk quotation. */
+export type QuoteKind = 'bulk' | 'sample';
+
+/** Click-to-chat link, or null when the number cannot be an international one. */
+export function whatsappUrl(phone: string | null | undefined, text: string): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '').replace(/^00/, '');
+  if (!/^[1-9]\d{7,14}$/.test(digits)) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
 /** Price-list tier everyone gets, signed in or not. */
 export const STANDARD_TIER = 'standard';
 
@@ -83,6 +93,8 @@ export interface ProductDetail extends ProductSummary {
   seoDescription: string | null;
   category: { slug: string; name: string } | null;
   images: MediaRef[];
+  /** null: no samples. price null: on request, or hidden from this visitor. */
+  sample: { price: Money | null } | null;
   specs: Array<{ code: string; name: string; value: string }>;
   variants: VariantView[];
 }
@@ -138,6 +150,8 @@ export interface SiteSettings {
   companyAddress: string;
   contactEmail: string;
   contactPhone: string;
+  /** International number for the WhatsApp buttons; empty hides them. */
+  whatsapp: string;
   /** Merchant inbox for inquiry and payment notifications. */
   notifyEmail: string;
   logoMediaId: number | null;
@@ -148,6 +162,8 @@ export interface SiteSettings {
   timezone: string;
   /** Tax basis of product base prices. */
   pricesTaxInclusive: boolean;
+  /** Prices marked "login" are shown only to customers the merchant approved. */
+  loginPriceNeedsApproval: boolean;
   tagline: LocalizedText;
   seoDescription: LocalizedText;
   nav: NavItem[];
@@ -158,6 +174,10 @@ export interface SiteSettings {
   tiers: string[];
   /** Days before a due date to send the payment reminder. */
   reminderDays: number;
+  /** Remind the merchant of inquiries not quoted after this many days; 0 = never. */
+  pendingReminderDays: number;
+  /** Remind the merchant of quotations not answered after this many days; 0 = never. */
+  quotedReminderDays: number;
 }
 
 /** What the storefront may know about the site. */
@@ -167,6 +187,7 @@ export interface PublicSite {
   companyAddress: string;
   contactEmail: string;
   contactPhone: string;
+  whatsapp: string;
   logo: MediaRef | null;
   themeColor: string;
   locales: Locale[];
@@ -230,6 +251,7 @@ export interface BuyerInvoice {
 
 /** A quotation as its buyer sees it. Prices are null until it is quoted. */
 export interface BuyerQuote {
+  kind: QuoteKind;
   number: string;
   token: string;
   revision: number;
@@ -250,6 +272,7 @@ export interface BuyerQuote {
 
 export interface QuoteSummary {
   id: number;
+  kind: QuoteKind;
   number: string;
   token: string;
   status: QuoteStatus;
@@ -266,11 +289,71 @@ export interface AdminQuoteSummary extends QuoteSummary {
   email: string;
   company: string | null;
   country: string | null;
+  followUpOn: string | null;
+}
+
+/** A sample order of the same buyer whose fee may be credited. */
+export interface SampleCredit {
+  id: number;
+  number: string;
+  currency: string;
+  /** Goods value without freight: the usual amount to credit. */
+  goods: Money;
+  total: Money;
+  paymentStatus: PaymentStatus | null;
+}
+
+/** Staff roles. Sales: quotations, customers, invoices. Finance: invoices and payments. Admin: everything. */
+export const ROLES = ['admin', 'sales', 'finance'] as const;
+export type Role = (typeof ROLES)[number];
+
+/** One changed value in the audit trail; empty string = was or became empty. */
+export interface Change { item?: string; field: string; from: string; to: string }
+export interface AuditEntry { id: number; admin: string; action: string; targetId: number | null; changes: Change[]; ip: string | null; createdAt: string }
+
+/** What a product was quoted at before, net of line discounts. */
+export interface PriceHistory {
+  lineId: number;
+  entries: Array<{ number: string; date: string; company: string | null; sameBuyer: boolean; accepted: boolean; qty: number; unitPrice: Money }>;
+}
+export interface AiPrice { lineId: number; unitPrice: Money; reason: string }
+
+export const INBOUND_STATUSES = ['new', 'converted', 'linked', 'ignored'] as const;
+export type InboundStatus = (typeof INBOUND_STATUSES)[number];
+export interface InboundEmail {
+  id: number;
+  from: string;
+  fromName: string | null;
+  subject: string;
+  body: string;
+  /** File names only; the files stay in the mailbox. */
+  attachments: string[];
+  status: InboundStatus;
+  quoteId: number | null;
+  quoteNumber: string | null;
+  /** 'not_inquiry' when AI did not see an inquiry in it, else why reading failed. */
+  error: string | null;
+  receivedAt: string;
+}
+export interface ImapState { checkedAt: string | null; error: string | null }
+
+export interface Funnel { inquiries: number; quoted: number; accepted: number }
+export interface Dashboard {
+  from: string;
+  to: string;
+  current: Funnel;
+  previous: Funnel;
+  samples: number;
+  trend: Array<{ from: string; to: string; inquiries: number; accepted: number }>;
+  money: Array<{ currency: string; invoiced: Money; paid: Money; overdue: Money }>;
+  customers: Array<{ email: string; company: string | null; customerId: number | null; inquiries: number; accepted: number; amounts: Array<{ currency: string; amount: Money }> }>;
 }
 
 export interface QuoteEventView {
   id: number;
   actor: 'customer' | 'merchant' | 'system';
+  /** Staff member, for merchant events since 0.2. */
+  admin: string | null;
   type: string;
   data: Record<string, unknown> | null;
   createdAt: string;
@@ -290,6 +373,10 @@ export interface AdminQuote extends BuyerQuote {
   };
   locale: Locale;
   internalNote: string | null;
+  followUpOn: string | null;
+  followUpNote: string | null;
+  /** Sample order credited on this quotation. */
+  sampleQuote: { id: number; number: string } | null;
   sourcePage: string | null;
   referrer: string | null;
   utm: Record<string, string> | null;

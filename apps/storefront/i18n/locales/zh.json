@@ -53,7 +53,14 @@
     "taxIncluded": "含税价",
     "taxExcluded": "不含税价",
     "specs": "规格参数",
-    "description": "产品介绍"
+    "description": "产品介绍",
+    "whatsapp": "WhatsApp 询价",
+    "whatsappText": "您好，我想询价：{name}（SKU {sku}），数量 {qty}。{url}",
+    "sample": "样品",
+    "sampleRequest": "申请样品",
+    "sampleFree": "免费",
+    "sampleOnRequest": "费用待报",
+    "priceAfterApproval": "账号审核通过后显示价格"
   },
   "inquiry": {
     "title": "索取报价",
@@ -77,7 +84,9 @@
     "submit": "提交询价",
     "sending": "提交中…",
     "unavailable": "部分产品已下架，已从询价篮移除。",
-    "sent": "询价已提交，本页链接已发送到您的邮箱。"
+    "sent": "询价已提交，本页链接已发送到您的邮箱。",
+    "sampleTitle": "申请样品",
+    "sampleHint": "我们会回复样品费和运费。"
   },
   "quote": {
     "title": "报价单 {n}",
@@ -118,7 +127,11 @@
     "commercial": "商业发票",
     "due": "到期日 {date}",
     "paidOf": "已付 {paid}",
-    "overdue": "已逾期"
+    "overdue": "已逾期",
+    "credit": "样品费抵扣",
+    "sample": "样品单",
+    "whatsapp": "通过 WhatsApp 发给我们",
+    "whatsappText": "您好，关于我的询价单 {n}："
   },
   "status": {
     "pending": "待报价",
@@ -190,6 +203,7 @@
     "not_open": "此报价单已无法回复。",
     "unavailable": "询价篮中有产品已下架。",
     "variant_required": "请为每个产品选择规格。",
-    "below_moq": "有产品低于起订量。"
+    "below_moq": "有产品低于起订量。",
+    "no_sample": "该产品暂不提供样品。"
   }
 }

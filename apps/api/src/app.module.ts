@@ -1,4 +1,8 @@
 import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AiController } from './ai/ai.controller';
+import { AiService } from './ai/ai.service';
+import { AuditInterceptor } from './auth/audit';
 import { AdminGuard, CustomerGuard, Sessions, ViewerGuard } from './auth/sessions';
 import { AdminCatalogController } from './catalog/admin-catalog.controller';
 import { CatalogController } from './catalog/catalog.controller';
@@ -7,7 +11,10 @@ import { RateLimiter } from './common/http';
 import { AdminContentController, ContentController } from './content/content.controllers';
 import { AccountController, AdminCustomersController, CustomerAuthController } from './customers/customers.controllers';
 import { createDb, DB, type Db } from './db/database';
+import { DashboardController } from './dashboard/dashboard.controller';
 import { HealthController } from './health.controller';
+import { InboundController } from './inbound/inbound.controller';
+import { InboundService } from './inbound/inbound.service';
 import { InvoicesController } from './invoices/invoices.controller';
 import { InvoicesService } from './invoices/invoices.service';
 import { JobsService } from './jobs/jobs.service';
@@ -27,12 +34,13 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
   controllers: [
     HealthController, SiteController, CatalogController, ContentController, BuyerQuotesController, CustomerAuthController, AccountController,
     AdminAuthController, AdminSettingsController, AdminCatalogController, PriceListsController, AdminQuotesController, InvoicesController,
-    AdminCustomersController, AdminContentController, MediaController, CatalogHoundController,
+    AdminCustomersController, AdminContentController, MediaController, CatalogHoundController, AiController, InboundController, DashboardController,
   ],
   providers: [
     { provide: DB, useFactory: () => createDb() },
+    AuditInterceptor, { provide: APP_INTERCEPTOR, useExisting: AuditInterceptor },
     Sessions, AdminGuard, ViewerGuard, CustomerGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
-    InvoicesService, QuotesService, PdfService, CatalogHoundSync, JobsService,
+    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService,
   ],
 })
 export class AppModule implements OnApplicationShutdown {

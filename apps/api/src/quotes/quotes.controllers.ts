@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { INCOTERMS, QUOTE_STATUSES } from '@quotehound/shared';
 import { AdminGuard, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
+import { Roles } from '../auth/roles';
 import { f, RateLimiter, zod } from '../common/http';
 import { asLocale } from '../common/util';
 import { InvoicesService } from '../invoices/invoices.service';
@@ -10,7 +11,10 @@ import { PdfService, sendPdf } from '../pdf/pdf.service';
 import { QuotesService } from './quotes.service';
 
 const qty = z.number().int().min(1).max(100_000_000);
-const InquiryBody = z.object({
+/** Absent stays absent, so saving a quotation cannot wipe a field the caller did not send. */
+const keepable = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v === undefined ? undefined : v || null));
+const InquiryFields = z.object({
+  kind: z.enum(['bulk', 'sample']).default('bulk'),
   items: z.array(z.object({ slug: z.string().max(191), variantId: f.id.nullish(), qty, note: f.optionalText(500) })).min(1).max(100),
   email: f.email,
   name: f.optionalText(128),
@@ -28,6 +32,11 @@ const InquiryBody = z.object({
   /** Honeypot: people never see this field. */
   website: z.string().optional(),
 });
+/** Customer profiles say contactName/companyName; accept those names here too. */
+const InquiryBody = z.preprocess((v) => {
+  const b = (v ?? {}) as Record<string, unknown>;
+  return { ...b, name: b.name ?? b.contactName, company: b.company ?? b.companyName };
+}, InquiryFields);
 const AnswerBody = z.object({ revision: z.number().int().min(1), reason: f.optionalText(1000) });
 const MarkBody = z.object({ answer: z.enum(['accepted', 'declined']), reason: f.optionalText(1000) });
 const QuoteBody = z.object({
@@ -38,6 +47,8 @@ const QuoteBody = z.object({
   discount: f.optionalMoney,
   freight: f.optionalMoney,
   duty: f.optionalMoney,
+  sampleQuoteId: f.id.nullish().transform((v) => v ?? null),
+  credit: f.optionalMoney,
   validUntil: f.optionalDate,
   sellerNote: f.optionalText(5000),
   internalNote: f.optionalText(5000),
@@ -48,14 +59,14 @@ const QuoteBody = z.object({
         productId: f.id.nullish(),
         variantId: f.id.nullish(),
         productName: f.text(255),
-        variantName: f.optionalText(255),
-        sku: f.optionalText(128),
+        variantName: keepable(255),
+        sku: keepable(128),
         unit: f.text(32),
         qty,
         unitPrice: f.optionalMoney,
         discount: f.optionalMoney,
         taxRate: f.percent,
-        note: f.optionalText(512),
+        note: keepable(512),
       }),
     )
     .min(1)
@@ -63,7 +74,9 @@ const QuoteBody = z.object({
   send: z.boolean(),
   revision: z.number().int().min(0),
 });
-const ListQuery = f.page.extend({ status: z.enum(QUOTE_STATUSES).optional(), customerId: f.id.optional() });
+const ListQuery = f.page.extend({ status: z.enum(QUOTE_STATUSES).optional(), customerId: f.id.optional(), kind: z.enum(['bulk', 'sample']).optional(), view: z.literal('followup').optional() });
+const MessageBody = z.object({ subject: f.text(200), body: f.text(20_000) });
+const FollowUpBody = z.object({ on: f.optionalDate, note: f.optionalText(512) });
 
 @Controller('api')
 @UseGuards(ViewerGuard)
@@ -133,18 +146,41 @@ export class AdminQuotesController {
   }
 
   @Put(':id')
+  @Roles('sales')
   async save(@Param('id', ParseIntPipe) id: number, @Body(zod(QuoteBody)) body: z.output<typeof QuoteBody>) {
     await this.quotes.save(id, body);
     return this.quotes.adminView(id);
   }
 
   @Put(':id/internal-note')
+  @Roles('sales', 'finance')
   async note(@Param('id', ParseIntPipe) id: number, @Body(zod(z.object({ note: f.optionalText(5000) }))) b: { note: string | null }) {
     await this.quotes.setInternalNote(id, b.note);
     return { ok: true };
   }
 
+  @Put(':id/follow-up')
+  @Roles('sales', 'finance')
+  async followUp(@Param('id', ParseIntPipe) id: number, @Body(zod(FollowUpBody)) b: z.output<typeof FollowUpBody>) {
+    await this.quotes.setFollowUp(id, b.on, b.note);
+    return { ok: true };
+  }
+
+  @Post(':id/message')
+  @HttpCode(200)
+  @Roles('sales', 'finance')
+  async message(@Param('id', ParseIntPipe) id: number, @Body(zod(MessageBody)) b: z.output<typeof MessageBody>) {
+    await this.quotes.message(id, b.subject, b.body);
+    return this.quotes.adminView(id);
+  }
+
+  @Get(':id/samples')
+  samples(@Param('id', ParseIntPipe) id: number) {
+    return this.quotes.sampleCredits(id);
+  }
+
   @Post(':id/mark')
+  @Roles('sales')
   async mark(@Param('id', ParseIntPipe) id: number, @Body(zod(MarkBody)) b: z.output<typeof MarkBody>) {
     await this.quotes.mark(id, b.answer, b.reason);
     return this.quotes.adminView(id);

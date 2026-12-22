@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toUnits, type BuyerQuote } from '@quotehound/shared';
+import { toUnits, whatsappUrl, type BuyerQuote } from '@quotehound/shared';
 const { t, locale } = useI18n();
 const route = useRoute();
 const api = useApi();
@@ -28,8 +28,18 @@ const sums = computed(() => {
     ...(used(s.tax) ? [[t(q.value.taxInclusive ? 'quote.taxIncluded' : 'quote.tax'), m(s.tax)]] : []),
     ...(used(s.freight) ? [[t('quote.freight'), m(s.freight)]] : []),
     ...(used(s.duty) ? [[t('quote.duty'), m(s.duty)]] : []),
+    ...(s.credit ? [[t('quote.credit'), `-${m(s.credit)}`]] : []),
   ] as Array<[string, string]>;
 });
+
+const site = useSite();
+const config = useRuntimeConfig();
+/** Items and the private link, so the seller can match the chat to the quotation. */
+const whatsapp = computed(() => whatsappUrl(site.value?.whatsapp, [
+  t('quote.whatsappText', { n: q.value.number }),
+  ...q.value.lines.slice(0, 15).map((l) => `- ${[l.productName, l.variantName].filter(Boolean).join(' / ')} × ${l.qty} ${l.unit}`),
+  config.public.appUrl + route.path,
+].join('\n')));
 
 async function answer(action: 'accept' | 'decline') {
   busy.value = true;
@@ -60,7 +70,7 @@ useHead({
         <h1 class="text-2xl font-bold">{{ t('quote.title', { n: q.number }) }}</h1>
         <p class="mt-1 text-sm text-slate-500">{{ t('quote.sentOn', { date: date(q.createdAt) }) }}<template v-if="q.validUntil"> · {{ t('quote.validUntil', { date: date(q.validUntil) }) }}</template></p>
       </div>
-      <StatusBadge :status="q.status" />
+      <div class="flex items-center gap-2"><span v-if="q.kind === 'sample'" class="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium">{{ t('quote.sample') }}</span><StatusBadge :status="q.status" /></div>
     </header>
     <p class="text-slate-700">{{ text }}</p>
     <p v-if="error" role="alert" class="notice">{{ error }}</p>
@@ -116,7 +126,10 @@ useHead({
         <div class="mt-4 flex gap-3"><button class="btn" :disabled="busy">{{ t('quote.confirmDecline') }}</button><button type="button" class="btn-ghost" @click="mode = 'view'">{{ t('quote.back') }}</button></div>
       </form>
     </section>
-    <p v-if="q.totals"><a :href="`/api/quotes/${token}/pdf?lang=${locale}`" target="_blank" class="text-brand underline">{{ t('quote.pdf') }}</a></p>
+    <p v-if="q.totals || whatsapp" class="flex flex-wrap gap-6">
+      <a v-if="q.totals" :href="`/api/quotes/${token}/pdf?lang=${locale}`" target="_blank" class="text-brand underline">{{ t('quote.pdf') }}</a>
+      <a v-if="whatsapp" :href="whatsapp" target="_blank" rel="noopener noreferrer" class="text-brand underline">{{ t('quote.whatsapp') }}</a>
+    </p>
 
     <section v-if="q.invoices.length">
       <h2 class="text-xl font-semibold">{{ t('quote.invoices') }}</h2>

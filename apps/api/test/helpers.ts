@@ -25,15 +25,18 @@ async function boot(url: URL, database: string, conn: Connection, extraEnv: Reco
   url.pathname = `/${database}`;
   Object.assign(process.env, {
     DATABASE_URL: url.toString(), DATA_DIR: mkdtempSync(join(tmpdir(), 'qh-')), JOBS: 'off', RATE_LIMIT: 'off', APP_URL: 'http://shop.test',
-    MAIL_FROM: '', CATALOGHOUND_URL: '', ...extraEnv,
+    MAIL_FROM: '', CATALOGHOUND_URL: '', ANTHROPIC_API_KEY: '', IMAP_URL: '', ...extraEnv,
   });
 
   const { createDb, DB } = await import('../src/db/database');
   const { migrateToLatest } = await import('../src/db/migrate');
   const { createApp } = await import('../src/app');
   const migrating = createDb();
-  await migrateToLatest(migrating);
-  await migrating.destroy();
+  try {
+    await migrateToLatest(migrating);
+  } finally {
+    await migrating.destroy(); // or the pool keeps a failed run alive
+  }
   const app = await createApp();
   await app.listen(0, '127.0.0.1');
   const base = await app.getUrl();

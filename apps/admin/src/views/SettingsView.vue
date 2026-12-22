@@ -4,12 +4,14 @@ import { ElMessageBox } from 'element-plus';
 import { onUnmounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, attempt, session } from '../api';
+import AuditLog from '../components/AuditLog.vue';
 import ImagePicker from '../components/ImagePicker.vue';
 import LocalText from '../components/LocalText.vue';
-import { currencies, time } from '../labels';
+import { currencies, ROLE, time } from '../labels';
 const tab = ref(String(useRoute().query.tab ?? 'site'));
 const s = ref<SiteSettings | null>(null);
 const mailProvider = ref<string | null>(null);
+const features = ref({ ai: false, imap: false });
 const busy = ref(false);
 /** Images shown by the pickers, matched to the ids stored in settings. */
 const logo = ref<MediaRef[]>([]);
@@ -18,13 +20,14 @@ const certificateImages = ref<MediaRef[][]>([]);
 const zones = Intl.supportedValuesOf('timeZone').concat('UTC');
 
 void attempt(async () => {
-  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null }>('/settings');
+  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null; ai: boolean; imap: boolean }>('/settings');
   const site = (await (await fetch('/api/site')).json()) as PublicSite;
   logo.value = site.logo ? [site.logo] : [];
   bannerImages.value = site.banners.map((b) => (b.image ? [b.image] : []));
   const byId = new Map(site.certificates.map((c) => [c.image.id, c.image]));
   certificateImages.value = r.settings.certificates.map((c) => (byId.has(c.mediaId) ? [byId.get(c.mediaId)!] : []));
   mailProvider.value = r.mailProvider;
+  features.value = r;
   s.value = r.settings;
 });
 async function save() {
@@ -44,7 +47,7 @@ async function save() {
 // ---- mail, admins, CatalogHound
 interface MailRow { id: number; recipient: string; subject: string; status: string; error: string | null; createdAt: string }
 const emails = ref<MailRow[]>([]);
-const admins = ref<Array<{ id: number; email: string; name: string }>>([]);
+const admins = ref<Array<{ id: number; email: string; name: string; role: string }>>([]);
 interface Sync { configured: boolean; running: boolean; finishedAt: string | null; error: string | null; result: { updated: number; unchanged: number; hidden: number; warnings: string[] } | null }
 const sync = ref<Sync | null>(null);
 const MAIL: Record<string, string> = { queued: '等待发送', sent: '已发送', failed: '发送失败', skipped: '未配置邮件，未发送' };
@@ -63,32 +66,30 @@ void loadSync();
 const startSync = async () => {
   if (await attempt(() => api.post('/cataloghound/sync'))) await loadSync();
 };
-const newAdmin = reactive({ email: '', name: '', password: '' });
+const newAdmin = reactive({ email: '', name: '', password: '', role: 'sales' });
 const addAdmin = async () => {
   if (await attempt(() => api.post('/admins', newAdmin), '已添加')) {
-    Object.assign(newAdmin, { email: '', name: '', password: '' });
+    Object.assign(newAdmin, { email: '', name: '', password: '', role: 'sales' });
     await loadAdmins();
   }
 };
+const setRole = (a: { id: number }, role: string) => attempt(() => api.put(`/admins/${a.id}`, { role }), '角色已修改，立即生效').finally(loadAdmins);
 const removeAdmin = async (a: { id: number; email: string }) => {
-  if (!(await ElMessageBox.confirm('该账号会立即退出登录。', `删除管理员 ${a.email}？`, { type: 'warning' }).catch(() => false))) return;
+  if (!(await ElMessageBox.confirm('该账号会立即退出登录。', `删除账号 ${a.email}？`, { type: 'warning' }).catch(() => false))) return;
   if (await attempt(() => api.del(`/admins/${a.id}`), '已删除')) await loadAdmins();
-};
-const pw = reactive({ current: '', next: '' });
-const changePassword = async () => {
-  if (await attempt(() => api.put('/auth/password', pw), '密码已修改，其他设备已退出')) Object.assign(pw, { current: '', next: '' });
 };
 </script>
 
 <template>
   <div v-if="s">
-    <div class="page-head"><h1>设置</h1><el-button v-if="!['mail', 'admins', 'sync'].includes(tab)" type="primary" :loading="busy" @click="save">保存</el-button></div>
+    <div class="page-head"><h1>设置</h1><el-button v-if="!['mail', 'admins', 'sync', 'audit'].includes(tab)" type="primary" :loading="busy" @click="save">保存</el-button></div>
     <el-tabs v-model="tab">
       <el-tab-pane name="site" label="站点">
         <el-form label-position="top" class="panel">
           <div class="grid2">
             <el-form-item label="站点名称"><el-input v-model="s.siteName" /></el-form-item><el-form-item label="公司全称（打印在单据上）"><el-input v-model="s.companyName" /></el-form-item>
             <el-form-item label="对外联系邮箱"><el-input v-model="s.contactEmail" /></el-form-item><el-form-item label="联系电话"><el-input v-model="s.contactPhone" /></el-form-item>
+            <el-form-item label="WhatsApp（含国家区号，留空则不显示按钮）"><el-input v-model="s.whatsapp" placeholder="+86 138 0000 0000" /></el-form-item>
             <el-form-item label="通知邮箱（接收新询价、收款提醒）"><el-input v-model="s.notifyEmail" /></el-form-item><el-form-item label="公司地址"><el-input v-model="s.companyAddress" type="textarea" /></el-form-item>
           </div>
           <div class="grid2">
@@ -123,11 +124,14 @@ const changePassword = async () => {
           <el-button size="small" @click="s.certificates.push({ mediaId: 0, title: {} }); certificateImages.push([])">添加证书</el-button>
         </section>
       </el-tab-pane>
-      <el-tab-pane name="trade" label="价格与税">
+      <el-tab-pane name="trade" label="价格与提醒">
         <el-form label-position="top" class="panel">
           <div class="grid2">
             <el-form-item label="默认币种（商品基准价的币种，修改后不会换算已有价格）"><el-select v-model="s.currency"><el-option v-for="c in currencies" :key="c" :value="c" /></el-select></el-form-item>
             <el-form-item label="基准价口径"><el-radio-group v-model="s.pricesTaxInclusive"><el-radio :value="false">不含税</el-radio><el-radio :value="true">含税</el-radio></el-radio-group></el-form-item>
+            <el-form-item label="登录可见的价格"><el-checkbox v-model="s.loginPriceNeedsApproval">客户审核通过后才显示（防同行注册套价）</el-checkbox></el-form-item>
+            <el-form-item label="询价超过几天未报价时提醒我（0 为不提醒）"><el-input-number v-model="s.pendingReminderDays" :min="0" :max="60" /></el-form-item>
+            <el-form-item label="报价后几天未回复时提醒我（0 为不提醒）"><el-input-number v-model="s.quotedReminderDays" :min="0" :max="60" /></el-form-item>
             <el-form-item label="到期前几天发送付款提醒"><el-input-number v-model="s.reminderDays" :min="0" :max="60" /></el-form-item>
           </div>
           <el-form-item label="客户等级（standard 为所有人，不可删除）"><el-select v-model="s.tiers" multiple filterable allow-create default-first-option style="width: 100%" /></el-form-item>
@@ -148,11 +152,12 @@ const changePassword = async () => {
         </el-form>
         <el-button @click="s.bankAccounts.push({ label: '', currency: s.currency, beneficiary: s.companyName, bankName: '', accountNumber: '', swift: '', bankAddress: '' })">添加账户</el-button>
       </el-tab-pane>
-      <el-tab-pane name="mail" label="邮件">
+      <el-tab-pane name="mail" label="邮件与 AI">
         <section class="panel">
           <p v-if="mailProvider">邮件通过 {{ mailProvider === 'resend' ? 'Resend' : 'SMTP' }} 发送。<el-button size="small" @click="attempt(() => api.post('/settings/test-email'), `测试邮件已发送到 ${session.admin?.email}`)">发送测试邮件</el-button></p>
           <el-alert v-else type="warning" :closable="false" title="邮件未配置：客户收不到报价通知，请手动复制客户链接。" description="在服务器环境变量中设置 MAIL_FROM，以及 RESEND_API_KEY 或 SMTP_URL，然后重启。" />
         </section>
+        <section class="panel"><p style="margin: 0">自动收取邮件询价：{{ features.imap ? '已连接' : '未设置（IMAP_URL）' }}<br />AI 辅助：{{ features.ai ? '已启用' : '未启用（ANTHROPIC_API_KEY）' }}</p></section>
         <section class="panel">
           <div class="page-head"><h1 style="font-size: 16px">最近邮件</h1><el-button size="small" @click="loadEmails">刷新</el-button></div>
           <el-table :data="emails" size="small" empty-text="还没有邮件"><el-table-column prop="recipient" label="收件人" width="220" /><el-table-column prop="subject" label="主题" /><el-table-column label="状态" width="180"><template #default="{ row }">{{ MAIL[row.status] }}<div v-if="row.error" class="muted">{{ row.error }}</div></template></el-table-column><el-table-column label="时间" width="170"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column></el-table>
@@ -170,13 +175,14 @@ const changePassword = async () => {
           </template>
         </section>
       </el-tab-pane>
-      <el-tab-pane name="admins" label="管理员">
+      <el-tab-pane name="admins" label="员工账号">
         <section class="panel">
-          <el-table :data="admins" size="small"><el-table-column prop="name" label="姓名" /><el-table-column prop="email" label="邮箱" /><el-table-column width="80"><template #default="{ row }"><el-button v-if="row.id !== session.admin?.id" link type="danger" @click="removeAdmin(row)">删除</el-button></template></el-table-column></el-table>
-          <form class="toolbar" style="margin-top: 16px" @submit.prevent="addAdmin"><el-input v-model="newAdmin.name" placeholder="姓名" style="width: 140px" /><el-input v-model="newAdmin.email" placeholder="邮箱" style="width: 200px" /><el-input v-model="newAdmin.password" type="password" placeholder="初始密码（至少 10 位）" autocomplete="new-password" style="width: 200px" /><el-button native-type="submit">添加管理员</el-button></form>
+          <el-table :data="admins" size="small"><el-table-column prop="name" label="姓名" /><el-table-column prop="email" label="邮箱" /><el-table-column label="角色" width="150"><template #default="{ row }"><el-select v-if="row.id !== session.admin?.id" :model-value="row.role" size="small" @change="setRole(row, $event)"><el-option v-for="(label, r) in ROLE" :key="r" :value="r" :label="label" /></el-select><template v-else>{{ ROLE[row.role] }}（我）</template></template></el-table-column><el-table-column width="80"><template #default="{ row }"><el-button v-if="row.id !== session.admin?.id" link type="danger" @click="removeAdmin(row)">删除</el-button></template></el-table-column></el-table>
+          <form class="toolbar" style="margin-top: 16px" @submit.prevent="addAdmin"><el-input v-model="newAdmin.name" placeholder="姓名" style="width: 140px" /><el-input v-model="newAdmin.email" placeholder="邮箱" style="width: 200px" /><el-input v-model="newAdmin.password" type="password" placeholder="初始密码（至少 10 位）" autocomplete="new-password" style="width: 200px" /><el-select v-model="newAdmin.role" style="width: 110px" aria-label="角色"><el-option v-for="(label, r) in ROLE" :key="r" :value="r" :label="label" /></el-select><el-button native-type="submit">添加账号</el-button></form>
+          <p class="muted">业务员：报价、邮件询价、客户、开发票。财务：发票、作废、登记收款，报价只读。管理员：全部，包括商品、价格、设置和账号。</p>
         </section>
-        <section class="panel"><h2>修改我的密码</h2><form class="toolbar" @submit.prevent="changePassword"><el-input v-model="pw.current" type="password" placeholder="当前密码" autocomplete="current-password" style="width: 200px" /><el-input v-model="pw.next" type="password" placeholder="新密码（至少 10 位）" autocomplete="new-password" style="width: 200px" /><el-button native-type="submit">修改</el-button></form></section>
       </el-tab-pane>
+      <el-tab-pane name="audit" label="操作记录" lazy><AuditLog :staff="admins" /></el-tab-pane>
     </el-tabs>
   </div>
 </template>

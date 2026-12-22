@@ -1,11 +1,15 @@
-import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { PRICE_VISIBILITIES, PRODUCT_STATUSES } from '@quotehound/shared';
 import { AdminGuard } from '../auth/sessions';
+import { diff, noteChanges } from '../auth/audit';
 import { f, zod } from '../common/http';
 import { escapeLike, parseJson, slugify, toJson } from '../common/util';
 import { DB, type Db, type Executor } from '../db/database';
 import { MediaService } from '../media/media.service';
+import { PdfService, sendPdf } from '../pdf/pdf.service';
+import { CatalogService } from './catalog.service';
 
 const nameTranslations = z.object({ zh: z.object({ name: f.optionalText(255) }).optional() }).default({});
 const weight = f.optionalMoney;
@@ -33,6 +37,8 @@ const OwnFields = z.object({
   basePrice: f.optionalMoney,
   priceVisibility: z.enum(PRICE_VISIBILITIES),
   visibility: z.enum(['public', 'login']),
+  sampleAvailable: z.boolean().default(false),
+  samplePrice: f.optionalMoney,
   status: z.enum(PRODUCT_STATUSES),
   hsCode: f.optionalText(32),
   originCountry: f.optionalText(64),
@@ -69,6 +75,8 @@ const BulkBody = z.object({
 });
 const ProductListQuery = f.page.extend({ status: z.enum(PRODUCT_STATUSES).optional(), categoryId: f.id.optional() });
 
+const BookletQuery = z.object({ lang: f.locale.default('en'), categoryId: f.id.optional(), tier: z.string().max(64).optional() });
+
 export type ProductInput = z.output<typeof ProductBody>;
 
 /** A slug nobody else uses: `wanted`, `wanted-2`, … */
@@ -84,7 +92,14 @@ export async function freeSlug(db: Executor, table: 'products' | 'categories' | 
 @Controller('api/admin')
 @UseGuards(AdminGuard)
 export class AdminCatalogController {
-  constructor(@Inject(DB) private readonly db: Db, private readonly media: MediaService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly media: MediaService, private readonly catalog: CatalogService, private readonly pdf: PdfService) {}
+
+  /** Printable catalog of the public products; `tier` empty = without prices. */
+  @Get('catalog.pdf')
+  async booklet(@Query(zod(BookletQuery)) q: z.output<typeof BookletQuery>, @Res() res: Response) {
+    const groups = await this.catalog.booklet(q.lang, q.categoryId ?? null, q.tier || null);
+    await sendPdf(res, `catalog-${q.lang}.pdf`, await this.pdf.catalog(groups, q.lang));
+  }
 
   // ---- categories
 
@@ -212,6 +227,7 @@ export class AdminCatalogController {
     return {
       id: p.id, external: !!p.external_id, name: p.name, slug: p.slug, sku: p.sku, description: p.description, categoryId: p.category_id,
       moq: p.moq, unit: p.unit, basePrice: p.base_price, priceVisibility: p.price_visibility, visibility: p.visibility, status: p.status,
+      sampleAvailable: !!p.sample_available, samplePrice: p.sample_price,
       hsCode: p.hs_code, originCountry: p.origin_country, netWeightKg: p.net_weight_kg, grossWeightKg: p.gross_weight_kg, sortOrder: p.sort_order,
       seoTitle: p.seo_title, seoDescription: p.seo_description, translations: parseJson(p.translations, {}),
       images: media.flatMap((m) => refs.get(m.media_id) ?? []),
@@ -223,6 +239,7 @@ export class AdminCatalogController {
   private ownValues(b: z.output<typeof OwnFields>) {
     return {
       moq: b.moq, unit: b.unit, base_price: b.basePrice, price_visibility: b.priceVisibility, visibility: b.visibility, status: b.status,
+      sample_available: b.sampleAvailable ? 1 : 0, sample_price: b.samplePrice,
       hs_code: b.hsCode, origin_country: b.originCountry, net_weight_kg: b.netWeightKg, gross_weight_kg: b.grossWeightKg, sort_order: b.sortOrder,
     };
   }
@@ -250,18 +267,20 @@ export class AdminCatalogController {
 
   @Put('products/:id')
   async updateProduct(@Param('id', ParseIntPipe) id: number, @Body() raw: unknown) {
-    const current = await this.db.selectFrom('products').select(['id', 'external_id']).where('id', '=', id).executeTakeFirst();
+    const current = await this.db.selectFrom('products').selectAll().where('id', '=', id).executeTakeFirst();
     if (!current) throw new NotFoundException('Product not found');
     if (current.external_id) {
       // Mirrored product: name, texts, images, attributes and variants belong to CatalogHound.
       const own = zod(OwnFields).transform(raw, { type: 'body' }) as z.output<typeof OwnFields>;
       const slug = own.slug ? { slug: await freeSlug(this.db, 'products', own.slug, id) } : {};
+      noteChanges(diff(current, { ...this.ownValues(own), ...slug }));
       await this.db.updateTable('products').set({ ...this.ownValues(own), ...slug }).where('id', '=', id).execute();
       return { ok: true };
     }
     const b = zod(ProductBody).transform(raw, { type: 'body' }) as ProductInput;
     await this.db.transaction().execute(async (trx) => {
       const slug = b.slug ? { slug: await freeSlug(trx, 'products', b.slug, id) } : {};
+      noteChanges(diff(current, { ...this.ownValues(b), ...this.catalogValues(b), ...slug }));
       await trx.updateTable('products').set({ ...this.ownValues(b), ...this.catalogValues(b), ...slug }).where('id', '=', id).execute();
       await this.saveParts(trx, id, b);
     });
@@ -281,12 +300,15 @@ export class AdminCatalogController {
         .execute();
     }
     // Variants keep their ids: price lists and old quotes point at them.
-    const existing = (await trx.selectFrom('product_variants').select('id').where('product_id', '=', id).execute()).map((v) => v.id);
+    const before = await trx.selectFrom('product_variants').select(['id', 'name', 'sku', 'base_price']).where('product_id', '=', id).execute();
+    const existing = before.map((v) => v.id);
     const kept = b.variants.map((v) => v.id).filter((v): v is number => !!v && existing.includes(v));
     const gone = existing.filter((v) => !kept.includes(v));
     if (gone.length) await trx.deleteFrom('product_variants').where('id', 'in', gone).execute();
     for (const [sort_order, v] of b.variants.entries()) {
       const values = { name: v.name, sku: v.sku, base_price: v.basePrice, translations: toJson(v.nameZh ? { zh: { name: v.nameZh } } : null), sort_order };
+      const old = before.find((x) => x.id === v.id);
+      if (old) noteChanges(diff(old, { name: v.name, sku: v.sku, base_price: v.basePrice }, old.name));
       if (v.id && kept.includes(v.id)) await trx.updateTable('product_variants').set(values).where('id', '=', v.id).execute();
       else await trx.insertInto('product_variants').values({ ...values, product_id: id, external_id: null }).execute();
     }
@@ -299,6 +321,7 @@ export class AdminCatalogController {
       ...(b.priceVisibility ? { price_visibility: b.priceVisibility } : {}),
       ...(b.visibility ? { visibility: b.visibility } : {}),
     };
+    noteChanges(diff({}, { ...set, ids: b.ids.join(', ') }));
     if (!Object.keys(set).length) throw new BadRequestException('Nothing to change');
     await this.db.updateTable('products').set(set).where('id', 'in', b.ids).execute();
     return { ok: true };
@@ -307,9 +330,10 @@ export class AdminCatalogController {
   /** Quotes and invoices keep their own copy of the product text. */
   @Delete('products/:id')
   async removeProduct(@Param('id', ParseIntPipe) id: number) {
-    const p = await this.db.selectFrom('products').select('external_id').where('id', '=', id).executeTakeFirst();
+    const p = await this.db.selectFrom('products').select(['name', 'external_id']).where('id', '=', id).executeTakeFirst();
     if (!p) throw new NotFoundException('Product not found');
     if (p.external_id) throw new BadRequestException('This product is synced from CatalogHound and would come back; hide it instead');
+    noteChanges([{ field: 'name', from: p.name, to: '' }]);
     await this.db.deleteFrom('products').where('id', '=', id).execute();
     return { ok: true };
   }

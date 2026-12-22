@@ -1,15 +1,17 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseIntPipe,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe,
   Post, Put, Query, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { LOCALES, STANDARD_TIER, pickText, type PublicSite } from '@quotehound/shared';
+import { LOCALES, ROLES, STANDARD_TIER, pickText, whatsappUrl, type AuditEntry, type Change, type Page, type PublicSite } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CurrentAdmin, Sessions, type Admin } from '../auth/sessions';
+import { AuditInterceptor, diff, noteChanges } from '../auth/audit';
+import { Roles } from '../auth/roles';
 import { f, RateLimiter, safeUrl, zod } from '../common/http';
-import { asLocale } from '../common/util';
-import { DB, type Db } from '../db/database';
+import { asLocale, escapeLike, parseJson } from '../common/util';
+import { DB, type Db, type Executor } from '../db/database';
 import { MailService } from '../mail/mail.service';
 import { MediaService } from '../media/media.service';
 import { SettingsService } from './settings.service';
@@ -30,6 +32,7 @@ const SettingsBody = z
     companyAddress: z.string().trim().max(500),
     contactEmail: z.union([z.literal(''), f.email]),
     contactPhone: z.string().trim().max(64),
+    whatsapp: z.string().trim().max(32).refine((v) => !v || whatsappUrl(v, ''), 'needs the country code, e.g. +86 138 0000 0000'),
     notifyEmail: z.union([z.literal(''), f.email]),
     logoMediaId: f.id.nullable(),
     themeColor: z.string().regex(/^#[0-9a-f]{6}$/i, 'must look like #0f4c81'),
@@ -38,6 +41,7 @@ const SettingsBody = z
     currency: f.currency,
     timezone,
     pricesTaxInclusive: z.boolean(),
+    loginPriceNeedsApproval: z.boolean(),
     tagline: f.localized(300),
     seoDescription: f.localized(300),
     nav: z.array(z.object({ label: f.localized(60), url: safeUrl })).max(20),
@@ -59,6 +63,8 @@ const SettingsBody = z
     taxPresets: z.array(z.object({ label: f.text(60), rate: f.percent })).max(20),
     tiers: z.array(f.text(64)).max(20).transform((t) => [...new Set([STANDARD_TIER, ...t])]),
     reminderDays: z.number().int().min(0).max(60),
+    pendingReminderDays: z.number().int().min(0).max(60),
+    quotedReminderDays: z.number().int().min(0).max(60),
   })
   .partial();
 
@@ -72,8 +78,11 @@ const SetupBody = z.object({
   timezone,
 });
 const LoginBody = z.object({ email: f.email, password: z.string().max(200) });
-const AdminBody = z.object({ email: f.email, name: f.text(128), password: f.password });
+const AdminBody = z.object({ email: f.email, name: f.text(128), password: f.password, role: z.enum(ROLES) });
+const RoleBody = z.object({ role: z.enum(ROLES) });
 const PasswordBody = z.object({ current: z.string().max(200), next: f.password });
+
+const AuditQuery = f.page.extend({ adminId: f.id.optional() });
 
 @Controller('api/site')
 export class SiteController {
@@ -94,6 +103,7 @@ export class SiteController {
       companyAddress: s.companyAddress,
       contactEmail: s.contactEmail,
       contactPhone: s.contactPhone,
+      whatsapp: s.whatsapp,
       logo: refs.get(s.logoMediaId ?? 0) ?? null,
       themeColor: s.themeColor,
       locales: s.locales,
@@ -123,6 +133,7 @@ export class AdminAuthController {
     private readonly sessions: Sessions,
     private readonly settings: SettingsService,
     private readonly limiter: RateLimiter,
+    private readonly audit: AuditInterceptor,
   ) {}
 
   private async needsSetup(): Promise<boolean> {
@@ -170,6 +181,7 @@ export class AdminAuthController {
     }
     this.limiter.clear(key);
     await this.sessions.start(res, 'admin', admin.id);
+    await this.audit.write(admin, 'POST auth/login', admin.id, [], req.ip);
     return { ok: true };
   }
 
@@ -182,6 +194,7 @@ export class AdminAuthController {
 
   @Put('password')
   @UseGuards(AdminGuard)
+  @Roles('sales', 'finance')
   async password(
     @CurrentAdmin() me: Admin,
     @Body(zod(PasswordBody)) body: z.output<typeof PasswordBody>,
@@ -208,13 +221,15 @@ export class AdminSettingsController {
 
   @Get('settings')
   async get() {
-    return { settings: await this.settings.site(), mailProvider: this.mail.provider, catalogHound: !!process.env.CATALOGHOUND_URL };
+    return { settings: await this.settings.site(), mailProvider: this.mail.provider, catalogHound: !!process.env.CATALOGHOUND_URL, ai: !!process.env.ANTHROPIC_API_KEY, imap: !!process.env.IMAP_URL };
   }
 
   @Put('settings')
   async put(@Body(zod(SettingsBody)) body: z.output<typeof SettingsBody>) {
-    const next = { ...(await this.settings.site()), ...body };
+    const before = await this.settings.site();
+    const next = { ...before, ...body };
     if (!next.locales.includes(next.defaultLocale)) throw new BadRequestException('The default language must be enabled');
+    noteChanges(diff(before, body));
     return this.settings.update(body);
   }
 
@@ -225,6 +240,7 @@ export class AdminSettingsController {
   }
 
   @Get('emails')
+  @Roles()
   emails() {
     return this.db
       .selectFrom('emails')
@@ -234,25 +250,64 @@ export class AdminSettingsController {
       .execute();
   }
 
+  @Get('audit')
+  @Roles()
+  async auditLog(@Query(zod(AuditQuery)) q: z.output<typeof AuditQuery>): Promise<Page<AuditEntry>> {
+    let query = this.db.selectFrom('audit_log');
+    if (q.adminId) query = query.where('admin_id', '=', q.adminId);
+    if (q.q) query = query.where('action', 'like', `%${escapeLike(q.q)}%`);
+    const [rows, count] = await Promise.all([
+      query.selectAll().orderBy('id', 'desc').limit(q.pageSize).offset((q.page - 1) * q.pageSize).execute(),
+      query.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
+    ]);
+    return {
+      data: rows.map((r) => ({
+        id: r.id, admin: r.admin_name, action: r.action, targetId: r.target_id, changes: parseJson<Change[]>(r.changes, []), ip: r.ip, createdAt: r.created_at.toISOString(),
+      })),
+      page: q.page, pageSize: q.pageSize, total: Number(count.n),
+    };
+  }
+
   @Get('admins')
+  @Roles()
   admins() {
-    return this.db.selectFrom('admins').select(['id', 'email', 'name', 'created_at as createdAt']).orderBy('id').execute();
+    return this.db.selectFrom('admins').select(['id', 'email', 'name', 'role', 'created_at as createdAt']).orderBy('id').execute();
   }
 
   @Post('admins')
   async addAdmin(@Body(zod(AdminBody)) body: z.output<typeof AdminBody>) {
     const r = await this.db
       .insertInto('admins')
-      .values({ email: body.email, name: body.name, password_hash: await hashPassword(body.password) })
+      .values({ email: body.email, name: body.name, role: body.role, password_hash: await hashPassword(body.password) })
       .executeTakeFirstOrThrow();
+    noteChanges(diff({}, { email: body.email, role: body.role }));
     return { id: Number(r.insertId) };
+  }
+
+  @Put('admins/:id')
+  async setRole(@CurrentAdmin() me: Admin, @Param('id', ParseIntPipe) id: number, @Body(zod(RoleBody)) body: z.output<typeof RoleBody>) {
+    if (id === me.id) throw new BadRequestException('You cannot change your own role');
+    await this.changeStaff(id, me, (trx) => trx.updateTable('admins').set({ role: body.role }).where('id', '=', id).execute(), { role: body.role });
+    return { ok: true };
+  }
+
+  /** Locks all accounts, so two administrators cannot remove each other at once. */
+  private async changeStaff(id: number, me: Admin, change: (trx: Executor) => Promise<unknown>, after: { role: string }): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const all = await trx.selectFrom('admins').select(['id', 'email', 'role']).orderBy('id').forUpdate().execute();
+      const target = all.find((a) => a.id === id);
+      if (!target) throw new NotFoundException('Account not found');
+      if (all.find((a) => a.id === me.id)?.role !== 'admin') throw new ForbiddenException('Your role does not allow this');
+      await change(trx);
+      noteChanges(diff(target, after, target.email));
+    });
   }
 
   @Delete('admins/:id')
   async removeAdmin(@CurrentAdmin() me: Admin, @Param('id', ParseIntPipe) id: number) {
     // You cannot remove yourself, so one admin always remains.
     if (id === me.id) throw new BadRequestException('You cannot delete your own account');
-    await this.db.deleteFrom('admins').where('id', '=', id).execute();
+    await this.changeStaff(id, me, (trx) => trx.deleteFrom('admins').where('id', '=', id).execute(), { role: '' });
     await this.sessions.endAll('admin', id);
     return { ok: true };
   }

@@ -6,8 +6,8 @@ for wholesale operations management**.
 
 [中文说明](README.zh-CN.md) · [Plan / 策划案](docs/plan.md) · [Architecture](docs/architecture.md)
 
-> Status: first release (0.1.0), v1 feature-complete. Everything under "Features"
-> works; [docs/plan.md](docs/plan.md) lists what is planned for v1.x and v2.
+> Status: everything under "Features" works. [CHANGELOG.md](CHANGELOG.md) says
+> what is released and what is new on `main`.
 
 ## Why
 
@@ -38,6 +38,7 @@ that does the whole loop:
 - Product catalog: category tree, attribute filters, search, detail pages with
   spec tables, tier pricing or "request a quote" button
 - Inquiry basket with MOQ validation, delivery terms and notes
+- Sample requests; WhatsApp button (opens a chat, no API account needed)
 - Content pages (company profile, certificates, factory photos, blog) for SEO
 - Multi-language (zh/en first), URL-prefix locales, hreflang
 - SEO: SSR, sitemap, Product/Organization schema, editable meta
@@ -45,7 +46,7 @@ that does the whole loop:
 
 ### Customers
 - Wholesale registration with merchant approval and customer tiers
-- Tier pricing visible after login; retail price or quote button before
+- Tier pricing for approved customers; retail price or quote button before
 - "My inquiries": quote status, accept/decline, payment status
 
 ### Merchant admin
@@ -57,6 +58,14 @@ that does the whole loop:
 - Proforma invoices with bank account details, payment schedules
   (deposit/balance), manual payment recording, overdue reminders
 - Commercial invoices with HS codes and weights for customs
+- Sample orders whose fee can be credited on the bulk order
+- PDF catalog by category and price tier
+- Follow-up dates and reminders for unanswered inquiries and quotations
+- Email inquiries from an IMAP mailbox or pasted text
+- Dashboard: inquiries, win rate, payments, top customers
+- Roles (administrator, sales, finance) and an audit log
+- Optional AI with your own Anthropic key: read email inquiries, draft replies,
+  suggest prices, translate products ([what is sent](docs/deployment.md))
 - Lead management with source page / UTM tracking, email notifications
 
 ### Explicitly out of scope
@@ -138,11 +147,12 @@ a deployment outgrows it.
 Releases are tag-driven, like the other Hound projects. Pushing a `v*` tag
 builds and pushes the Docker image to
 [passport888/quotehound](https://hub.docker.com/r/passport888/quotehound)
-(version tag + `latest`) and creates a GitHub Release with generated notes.
+(version tag + `latest`) and creates a GitHub Release with that version's
+section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
@@ -151,8 +161,8 @@ migration/seed smoke test against MariaDB on every push/PR to `main`.
 
 ## Roadmap
 
-v1 is implemented. Next (v1.x): WhatsApp button, PDF catalog, follow-up
-reminders, sample orders. See [docs/plan.md](docs/plan.md).
+v1, v1.x and v2 of the plan are implemented. Open: embedding the ChatHound
+chat widget. See [docs/plan.md](docs/plan.md).
 
 ## License
 

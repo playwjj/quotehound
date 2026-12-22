@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CustomerProfile, Page, SiteSettings } from '@quotehound/shared';
 import { reactive, ref } from 'vue';
-import { api, attempt } from '../api';
+import { api, attempt, can } from '../api';
 import { APPROVAL, time } from '../labels';
 interface Customer extends CustomerProfile { taxExempt: boolean; applicationNote: string | null; merchantNote: string | null; quoteCount: number; createdAt: string }
 const query = reactive({ page: 1, pageSize: 20, q: '', approval: '' });
@@ -55,7 +55,7 @@ async function save(approvalStatus?: 'approved' | 'rejected') {
       </div>
       <el-form-item label="内部备注"><el-input v-model="edit.merchantNote" type="textarea" :rows="2" /></el-form-item>
     </el-form>
-    <template #footer>
+    <template v-if="can('sales')" #footer>
       <el-button v-if="edit?.approvalStatus !== 'rejected'" @click="save('rejected')">拒绝专属价</el-button>
       <el-button @click="save()">保存</el-button>
       <el-button v-if="edit?.approvalStatus !== 'approved'" type="primary" @click="save('approved')">审核通过</el-button>

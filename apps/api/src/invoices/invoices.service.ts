@@ -5,6 +5,7 @@ import {
   type AdminInvoice, type AdminInvoiceSummary, type BuyerInvoice, type CustomsLine, type InvoiceSnapshot, type InvoiceType,
   type Money, type Page, type PaymentStatus, type PaymentTermView, type TermInput,
 } from '@quotehound/shared';
+import { currentAdmin } from '../auth/audit';
 import { asLocale, addDays, escapeLike, nextNumber, parseJson, toJson, today } from '../common/util';
 import { DB, type Db, type Executor, type InvoicesTable, type QuoteRequestsTable } from '../db/database';
 import { env } from '../env';
@@ -41,7 +42,8 @@ function statusOf(amount: Money, paid: Money): PaymentStatus {
 }
 
 export async function addEvent(db: Executor, quoteId: number, actor: 'customer' | 'merchant' | 'system', type: string, data?: Record<string, unknown>): Promise<void> {
-  await db.insertInto('quote_events').values({ quote_request_id: quoteId, actor, type, data: toJson(data) }).execute();
+  const by = actor === 'merchant' ? currentAdmin() : null;
+  await db.insertInto('quote_events').values({ quote_request_id: quoteId, actor, admin_id: by?.id, admin_name: by?.name, type, data: toJson(data) }).execute();
 }
 
 @Injectable()
@@ -195,7 +197,7 @@ export class InvoicesService {
       })),
       totals: {
         subtotal: q.subtotal_amount ?? '0.0000', discount: q.discount_amount, tax: q.tax_amount,
-        freight: q.freight_amount ?? '0.0000', duty: q.duty_amount ?? '0.0000', total: q.total_amount!,
+        freight: q.freight_amount ?? '0.0000', duty: q.duty_amount ?? '0.0000', ...(Number(q.credit_amount) ? { credit: q.credit_amount } : {}), total: q.total_amount!,
       },
       terms: [], bankAccounts: [], note: null,
     };
@@ -229,6 +231,7 @@ export class InvoicesService {
     const date = today(site.timezone);
     return this.db.transaction().execute(async (trx) => {
       const q = await this.acceptedQuote(trx, quoteId, 'proforma');
+      if (toUnits(q.total_amount) === 0n) throw new BadRequestException('The total is zero, so there is nothing to invoice');
       const amounts = splitTerms(q.total_amount!, q.currency, input.terms);
       const snap = await this.baseSnapshot(trx, q, 'proforma', await nextNumber(trx, 'PI', date.slice(0, 4)), date);
       snap.terms = input.terms.map((t, i) => ({ label: t.label, amount: amounts[i]!, dueDate: t.dueDate ?? null }));

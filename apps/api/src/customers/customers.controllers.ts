@@ -7,6 +7,8 @@ import { z } from 'zod';
 import type { CustomerProfile } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CustomerGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
+import { diff, noteChanges } from '../auth/audit';
+import { Roles } from '../auth/roles';
 import { f, RateLimiter, zod } from '../common/http';
 import { asLocale, escapeLike, isDuplicate, newToken, sha256 } from '../common/util';
 import { DB, type Db } from '../db/database';
@@ -217,15 +219,18 @@ export class AdminCustomersController {
   }
 
   @Put(':id')
+  @Roles('sales')
   async update(@Param('id', ParseIntPipe) id: number, @Body(zod(AdminBody)) b: z.output<typeof AdminBody>) {
     const site = await this.settings.site();
     if (!site.tiers.includes(b.tier)) throw new BadRequestException('Unknown tier');
     await this.db.transaction().execute(async (trx) => {
       const c = await trx.selectFrom('customers').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
       if (!c) throw new NotFoundException('Customer not found');
+      const values = { ...columns(b), tier: b.tier, approval_status: b.approvalStatus, tax_exempt: b.taxExempt ? 1 : 0, merchant_note: b.merchantNote };
+      noteChanges(diff(c, values));
       await trx
         .updateTable('customers')
-        .set({ ...columns(b), tier: b.tier, approval_status: b.approvalStatus, tax_exempt: b.taxExempt ? 1 : 0, merchant_note: b.merchantNote })
+        .set(values)
         .where('id', '=', id)
         .execute();
       if (b.approvalStatus === 'approved' && c.approval_status !== 'approved') {

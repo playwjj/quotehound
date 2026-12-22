@@ -46,7 +46,7 @@ test('drafts and login-only products stay hidden; prices follow visibility', asy
   await buyer.ok('POST', '/api/auth/register', { email: 'b@buyer.test', password: 'long enough 1' });
   const mine = await buyer.ok('GET', '/api/products');
   assert.deepEqual(slugs(mine), ['ask', 'members', 'open', 'secret']);
-  assert.equal(price(mine, 'members')[0].unitPrice, '2.5000');
+  assert.equal(price(mine, 'members'), null, 'login prices wait for approval');
   assert.equal(price(mine, 'ask'), null);
 });
 

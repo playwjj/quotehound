@@ -5,6 +5,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { AdminGuard } from '../auth/sessions';
+import { Roles } from '../auth/roles';
 import { f, zod } from '../common/http';
 import { MAX_UPLOAD_BYTES, MediaService, type Upload } from './media.service';
 
@@ -35,6 +36,7 @@ export class MediaController {
   }
 
   @Post('attachments')
+  @Roles('finance')
   @upload()
   async attach(@UploadedFile() file?: Upload) {
     if (!file) throw new BadRequestException('Missing file');

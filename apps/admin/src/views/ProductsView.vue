@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { MediaRef, Page } from '@quotehound/shared';
-import { reactive, ref } from 'vue';
+import type { MediaRef, Page, SiteSettings } from '@quotehound/shared';
+import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, attempt } from '../api';
+import { api, attempt, can } from '../api';
 import { PRICE_VISIBILITY, PRODUCT, trim } from '../labels';
 interface Row { id: number; name: string; sku: string | null; moq: number; unit: string; basePrice: string | null; status: string; visibility: string; priceVisibility: string; category: string | null; image: MediaRef | null; external: boolean }
 const router = useRouter();
@@ -17,6 +17,14 @@ async function load(page = 1) {
   loading.value = false;
 }
 void load();
+const booklet = reactive({ open: false, lang: 'en', categoryId: '' as number | '', tier: '' });
+const categories = ref<Array<{ id: number; name: string }>>([]);
+const tiers = ref<string[]>([]);
+const openBooklet = () => attempt(async () => {
+  [categories.value, tiers.value] = await Promise.all([api.get<typeof categories.value>('/categories'), api.get<{ settings: SiteSettings }>('/settings').then((r) => r.settings.tiers)]);
+  booklet.open = true;
+});
+const bookletUrl = computed(() => `/api/admin/catalog.pdf?${new URLSearchParams(Object.entries({ lang: booklet.lang, categoryId: String(booklet.categoryId ?? ''), tier: booklet.tier }).filter(([, v]) => v))}`);
 async function bulk(command: string) {
   const [key, value] = command.split('=') as [string, string];
   if (await attempt(() => api.patch('/products', { ids: selected.value.map((r) => r.id), [key]: value }), '已更新')) await load(query.page);
@@ -24,7 +32,7 @@ async function bulk(command: string) {
 </script>
 
 <template>
-  <div class="page-head"><h1>商品</h1><el-button type="primary" @click="router.push('/products/new')">新建商品</el-button></div>
+  <div class="page-head"><h1>商品</h1><el-button @click="openBooklet">导出 PDF 目录</el-button><el-button v-if="can()" type="primary" @click="router.push('/products/new')">新建商品</el-button></div>
   <div class="toolbar">
     <el-radio-group v-model="query.status" @change="load()"><el-radio-button value="">全部</el-radio-button><el-radio-button v-for="([label], s) in PRODUCT" :key="s" :value="s">{{ label }}</el-radio-button></el-radio-group>
     <el-input v-model="query.q" placeholder="名称、SKU" clearable style="width: 220px" @change="load()" />
@@ -38,7 +46,7 @@ async function bulk(command: string) {
     </el-dropdown>
   </div>
   <el-table v-loading="loading" :data="list?.data" row-key="id" empty-text="没有商品" @selection-change="(r: Row[]) => (selected = r)">
-    <el-table-column type="selection" width="40" />
+    <el-table-column v-if="can()" type="selection" width="40" />
     <el-table-column width="64"><template #default="{ row }"><img v-if="row.image" :src="row.image.url" alt="" style="width: 44px; height: 44px; object-fit: cover; border-radius: 4px; display: block" /></template></el-table-column>
     <el-table-column label="名称" min-width="220"><template #default="{ row }"><router-link :to="`/products/${row.id}`">{{ row.name }}</router-link> <el-tag v-if="row.external" size="small" type="info">CatalogHound</el-tag><div class="muted">{{ [row.sku, row.category].filter(Boolean).join(' · ') }}</div></template></el-table-column>
     <el-table-column label="起订量" width="110" align="right"><template #default="{ row }">{{ row.moq }} {{ row.unit }}</template></el-table-column>
@@ -47,4 +55,13 @@ async function bulk(command: string) {
     <el-table-column label="状态" width="150"><template #default="{ row }"><el-tag :type="PRODUCT[row.status]![1]">{{ PRODUCT[row.status]![0] }}</el-tag> <span v-if="row.visibility === 'login'" class="muted">仅登录</span></template></el-table-column>
   </el-table>
   <el-pagination v-if="list" class="pager" layout="total, prev, pager, next" :total="list.total" :page-size="query.pageSize" :current-page="query.page" @current-change="load" />
+  <el-dialog v-model="booklet.open" title="导出 PDF 目录" width="460px">
+    <p class="muted">包含已发布且所有人可见的商品，"仅登录可见"的商品不会出现。</p>
+    <el-form label-position="top">
+      <el-form-item label="语言"><el-radio-group v-model="booklet.lang"><el-radio value="en">English</el-radio><el-radio value="zh">中文</el-radio></el-radio-group></el-form-item>
+      <el-form-item label="分类"><el-select v-model="booklet.categoryId" clearable placeholder="全部"><el-option v-for="c in categories" :key="c.id" :value="c.id" :label="c.name" /></el-select></el-form-item>
+      <el-form-item label="价格（设为询价的商品始终显示询价）"><el-select v-model="booklet.tier" :empty-values="[null, undefined]"><el-option value="" label="不显示价格" /><el-option v-for="t in tiers" :key="t" :value="t" :label="t === 'standard' ? 'standard（所有人）' : `${t} 等级价`" /></el-select></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="booklet.open = false">取消</el-button><el-button tag="a" type="primary" :href="bookletUrl" target="_blank" @click="booklet.open = false">生成 PDF</el-button></template>
+  </el-dialog>
 </template>

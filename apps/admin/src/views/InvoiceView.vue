@@ -3,7 +3,7 @@ import { formatAmount, formatMoney, subMoney, type AdminInvoice, type PaymentTer
 import { ElMessageBox } from 'element-plus';
 import { reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, attempt } from '../api';
+import { api, attempt, can } from '../api';
 import { currencies, INVOICE, PAYMENT, time, trim } from '../labels';
 const id = useRoute().params.id;
 const invoice = ref<AdminInvoice | null>(null);
@@ -52,7 +52,7 @@ const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === 
       <router-link :to="`/quotes/${invoice.quoteId}`">报价单 {{ invoice.snapshot.quoteNumber }}</router-link>
       <el-button tag="a" :href="`/api/admin/invoices/${invoice.id}/pdf?lang=en`" target="_blank">英文 PDF</el-button>
       <el-button tag="a" :href="`/api/admin/invoices/${invoice.id}/pdf?lang=zh`" target="_blank">中文 PDF</el-button>
-      <el-button v-if="invoice.status === 'issued'" @click="voidInvoice">作废</el-button>
+      <el-button v-if="invoice.status === 'issued' && can('finance')" @click="voidInvoice">作废</el-button>
     </div>
     <el-alert v-if="invoice.voidReason" type="info" :title="`作废原因：${invoice.voidReason}`" :closable="false" style="margin-bottom: 16px" />
 
@@ -64,7 +64,7 @@ const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === 
         <el-table-column label="已付" align="right"><template #default="{ row }">{{ formatMoney(row.paid, invoice!.currency) }}</template></el-table-column>
         <el-table-column label="到期日"><template #default="{ row }">{{ row.dueDate ?? '—' }}</template></el-table-column>
         <el-table-column label="状态"><template #default="{ row }"><el-tag :type="PAYMENT[row.status]![1]">{{ PAYMENT[row.status]![0] }}</el-tag> <el-tag v-if="row.overdue" type="danger">逾期</el-tag></template></el-table-column>
-        <el-table-column width="110"><template #default="{ row }"><el-button v-if="invoice!.status === 'issued' && row.status !== 'paid'" size="small" type="primary" @click="openPay(row)">登记收款</el-button></template></el-table-column>
+        <el-table-column width="110"><template #default="{ row }"><el-button v-if="can('finance') && invoice!.status === 'issued' && row.status !== 'paid'" size="small" type="primary" @click="openPay(row)">登记收款</el-button></template></el-table-column>
       </el-table>
     </section>
     <section v-if="invoice.payments.length" class="panel">
@@ -76,7 +76,7 @@ const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === 
         <el-table-column prop="reference" label="流水号" />
         <el-table-column prop="note" label="备注" />
         <el-table-column label="凭证" width="70"><template #default="{ row }"><a v-if="row.attachmentId" :href="`/api/admin/attachments/${row.attachmentId}`" target="_blank">查看</a></template></el-table-column>
-        <el-table-column width="70"><template #default="{ row }"><el-button v-if="invoice!.status === 'issued'" link type="danger" @click="removePayment(row.id)">删除</el-button></template></el-table-column>
+        <el-table-column width="70"><template #default="{ row }"><el-button v-if="can('finance') && invoice!.status === 'issued'" link type="danger" @click="removePayment(row.id)">删除</el-button></template></el-table-column>
       </el-table>
     </section>
 
@@ -89,6 +89,7 @@ const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === 
         <el-table-column label="单价" align="right"><template #default="{ row }">{{ formatAmount(row.unitPrice, invoice!.currency) }}</template></el-table-column>
         <el-table-column label="金额" align="right"><template #default="{ row }">{{ formatAmount(row.amount, invoice!.currency) }}</template></el-table-column>
       </el-table>
+      <p v-if="invoice.snapshot.totals.credit" class="num muted">样品费抵扣 -{{ formatMoney(invoice.snapshot.totals.credit, invoice.currency) }}</p>
       <p class="num" style="font-size: 17px; font-weight: 700">合计 {{ formatMoney(invoice.total, invoice.currency) }}</p>
     </section>
 

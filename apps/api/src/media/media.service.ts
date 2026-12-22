@@ -147,4 +147,18 @@ export class MediaService {
       return null; // a missing logo file must not block an invoice
     }
   }
+
+  /** Small JPEG for the PDF catalog. */
+  async jpeg(id: number, size: number): Promise<Buffer | null> {
+    const row = await this.db.selectFrom('media').select(['path', 'widths']).where('id', '=', id).where('kind', '=', 'image').executeTakeFirst();
+    if (!row) return null;
+    const widths = parseJson<number[]>(row.widths, [320]).sort((a, b) => a - b);
+    const width = widths.find((w) => w >= size) ?? widths.at(-1)!;
+    try {
+      return await sharp(await readFile(join(mediaRoot(), row.path, `w${width}.webp`)))
+        .resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 80 }).toBuffer();
+    } catch {
+      return null;
+    }
+  }
 }

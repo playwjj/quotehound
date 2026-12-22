@@ -1,8 +1,12 @@
 import { ElMessage } from 'element-plus';
 import { reactive } from 'vue';
+import type { Role } from '@quotehound/shared';
 
-export interface Admin { id: number; email: string; name: string }
+export interface Admin { id: number; email: string; name: string; role: Role }
 export const session = reactive<{ admin: Admin | null; needsSetup: boolean; loaded: boolean }>({ admin: null, needsSetup: false, loaded: false });
+
+/** Administrators may do everything; pass the other roles that may do this. */
+export const can = (...roles: Role[]): boolean => !!session.admin && (session.admin.role === 'admin' || roles.includes(session.admin.role));
 
 export async function loadSession(): Promise<void> {
   const s = await api.get<{ needsSetup: boolean; admin: Admin | null }>('/auth/status');

@@ -4,9 +4,10 @@ const props = defineProps<{ product: ProductSummary }>();
 const { t } = useI18n();
 const localePath = useLocalePath();
 const { money, qty } = useFormat();
+const me = useMe();
 const price = computed(() => {
   const breaks = props.product.priceBreaks;
-  if (!breaks) return props.product.priceVisibility === 'login' ? t('product.signInForPrice') : t('product.onRequest');
+  if (!breaks) return props.product.priceVisibility === 'login' ? t(me.value ? 'product.priceAfterApproval' : 'product.signInForPrice') : t('product.onRequest');
   const low = breaks.map((b) => b.unitPrice).reduce((a, b) => (compareMoney(a, b) < 0 ? a : b));
   const text = money(low, props.product.currency);
   return breaks.length > 1 ? t('product.from', { price: text }) : text;

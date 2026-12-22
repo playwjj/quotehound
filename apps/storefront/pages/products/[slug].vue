@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { compareMoney, type PriceBreak, type ProductDetail } from '@quotehound/shared';
+import { compareMoney, toUnits, whatsappUrl, type PriceBreak, type ProductDetail } from '@quotehound/shared';
 const { t, locale } = useI18n();
 const localePath = useLocalePath();
 const route = useRoute();
@@ -29,6 +29,16 @@ function add() {
     added.value = true;
   }
 }
+
+const me = useMe();
+const site = useSite();
+const whatsapp = computed(() => whatsappUrl(site.value?.whatsapp, t('product.whatsappText', {
+  name: [p.value.name, variant.value?.name].filter(Boolean).join(' / '), sku: variant.value?.sku ?? p.value.sku ?? '-', qty: `${quantity.value || p.value.moq} ${p.value.unit}`, url: config.public.appUrl + route.path,
+})));
+const samplePrice = computed(() => {
+  const price = p.value.sample?.price;
+  return !price ? t('product.sampleOnRequest') : toUnits(price) === 0n ? t('product.sampleFree') : money(price, p.value.currency);
+});
 
 const description = computed(() => p.value.seoDescription || p.value.summary || undefined);
 useSeoMeta({
@@ -86,7 +96,8 @@ useHead(() => {
           <tfoot><tr class="border-t border-slate-200"><td colspan="2" class="px-4 py-2 text-xs text-slate-500">{{ t(breaks[0]!.taxInclusive ? 'product.taxIncluded' : 'product.taxExcluded') }}</td></tr></tfoot>
         </table>
         <p v-else class="mt-6 text-lg font-medium">
-          <NuxtLink v-if="p.priceVisibility === 'login'" :to="localePath({ path: '/account/login', query: { next: route.fullPath } })" class="text-brand underline">{{ t('product.signInForPrice') }}</NuxtLink>
+          <template v-if="p.priceVisibility === 'login' && me">{{ t('product.priceAfterApproval') }}</template>
+          <NuxtLink v-else-if="p.priceVisibility === 'login'" :to="localePath({ path: '/account/login', query: { next: route.fullPath } })" class="text-brand underline">{{ t('product.signInForPrice') }}</NuxtLink>
           <template v-else>{{ t('product.onRequest') }}</template>
         </p>
 
@@ -104,10 +115,15 @@ useHead(() => {
               <input v-model.number="quantity" type="number" :min="p.moq" step="1" class="field mt-1 block w-32" />
             </label>
             <button class="btn">{{ t('product.add') }}</button>
+            <a v-if="whatsapp" :href="whatsapp" target="_blank" rel="noopener" class="btn-ghost">{{ t('product.whatsapp') }}</a>
           </div>
           <p v-if="problem" role="alert" class="text-sm text-red-700">{{ problem }}</p>
           <p v-if="added" role="status" class="text-sm text-emerald-800">{{ t('product.added') }} <NuxtLink :to="localePath('/inquiry')" class="underline">{{ t('product.viewBasket') }}</NuxtLink></p>
         </form>
+        <p v-if="p.sample" class="mt-6 border-t border-slate-200 pt-4 text-sm">
+          {{ t('product.sample') }}: {{ samplePrice }} ·
+          <NuxtLink :to="localePath({ path: '/inquiry', query: { sample: p.slug, ...(variantId ? { variant: variantId } : {}) } })" class="text-brand underline">{{ t('product.sampleRequest') }}</NuxtLink>
+        </p>
       </div>
     </div>
 

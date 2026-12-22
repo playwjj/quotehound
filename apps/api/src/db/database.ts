@@ -10,8 +10,11 @@ type Created = Generated<Date>;
 type Flag = ColumnType<number, number | undefined, number>;
 /** DECIMAL NOT NULL DEFAULT 0 */
 type Decimal0 = ColumnType<string, string | undefined, string>;
+/** Nullable column that starts empty. */
+type Later<T> = ColumnType<T | null, T | null | undefined, T | null>;
 
-export interface AdminsTable { id: Generated<number>; email: string; name: string; password_hash: string; created_at: Created }
+export interface AdminsTable { id: Generated<number>; email: string; name: string; role: Generated<'admin' | 'sales' | 'finance'>; password_hash: string; created_at: Created }
+export interface AuditLogTable { id: Generated<number>; admin_id: number | null; admin_name: string; action: string; target_id: number | null; changes: Json; ip: string | null; created_at: Created }
 export interface SessionsTable { token_hash: string; kind: 'admin' | 'customer'; user_id: number; expires_at: Date; created_at: Created }
 export interface PasswordResetsTable { token_hash: string; customer_id: number; expires_at: Date }
 export interface SettingsTable { key: string; value: string; updated_at: Created }
@@ -59,6 +62,8 @@ export interface ProductsTable {
   base_price: string | null;
   price_visibility: 'public' | 'login' | 'inquiry';
   visibility: Generated<'public' | 'login'>;
+  sample_available: Flag;
+  sample_price: Later<string>;
   status: 'draft' | 'published' | 'hidden';
   translations: Json;
   seo_title: string | null;
@@ -130,6 +135,7 @@ export interface QuoteRequestsTable {
   id: Generated<number>;
   number: string;
   revision: Generated<number>;
+  kind: Generated<'bulk' | 'sample'>;
   customer_id: number | null;
   guest_email: string | null;
   guest_name: string | null;
@@ -157,6 +163,14 @@ export interface QuoteRequestsTable {
   referrer: string | null;
   utm: Json;
   locale: string;
+  sample_quote_id: Later<number>;
+  credit_amount: Decimal0;
+  quoted_at: Later<Date>;
+  follow_up_on: Later<string>;
+  follow_up_note: Later<string>;
+  reminded_pending_at: Later<Date>;
+  reminded_quoted_at: Later<Date>;
+  reminded_follow_up_on: Later<string>;
   created_at: Created;
   updated_at: Created;
 }
@@ -186,6 +200,8 @@ export interface QuoteEventsTable {
   id: Generated<number>;
   quote_request_id: number;
   actor: 'customer' | 'merchant' | 'system';
+  admin_id: Later<number>;
+  admin_name: Later<string>;
   type: string;
   data: Json;
   created_at: Created;
@@ -269,8 +285,25 @@ export interface EmailsTable {
   sent_at: Date | null;
 }
 
+export interface InboundEmailsTable {
+  id: Generated<number>;
+  message_id: string;
+  from_email: string;
+  from_name: string | null;
+  subject: string;
+  body: string;
+  attachments: Json;
+  status: Generated<'new' | 'converted' | 'linked' | 'ignored'>;
+  quote_request_id: Later<number>;
+  error: Later<string>;
+  received_at: Date;
+  created_at: Created;
+}
+
 export interface Database {
   admins: AdminsTable;
+  audit_log: AuditLogTable;
+  inbound_emails: InboundEmailsTable;
   sessions: SessionsTable;
   password_resets: PasswordResetsTable;
   settings: SettingsTable;

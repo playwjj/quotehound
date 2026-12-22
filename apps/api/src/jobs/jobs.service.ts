@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { Sessions } from '../auth/sessions';
+import { InboundService } from '../inbound/inbound.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { MailService } from '../mail/mail.service';
 import { QuotesService } from '../quotes/quotes.service';
@@ -19,6 +20,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     private readonly invoices: InvoicesService,
     private readonly sessions: Sessions,
     private readonly sync: CatalogHoundSync,
+    private readonly inbound: InboundService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -26,7 +28,9 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     this.every('mail', 10_000, () => this.mail.flush());
     this.every('expiry', 10 * MINUTE, () => this.quotes.expireDue());
     this.every('reminders', 30 * MINUTE, () => this.invoices.sendReminders());
+    this.every('followups', 30 * MINUTE, () => this.quotes.sendFollowUps());
     this.every('sessions', 360 * MINUTE, () => this.sessions.purgeExpired());
+    if (this.inbound.configured) this.every('inbound', Math.max(1, Number(process.env.IMAP_POLL_MINUTES) || 5) * MINUTE, () => this.inbound.poll());
     const minutes = Number(process.env.CATALOGHOUND_SYNC_MINUTES ?? 0);
     if (this.sync.configured && minutes > 0) this.every('cataloghound', Math.max(5, minutes) * MINUTE, () => this.sync.run());
   }

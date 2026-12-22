@@ -1,6 +1,6 @@
 # 部署
 
-一台能跑 Docker 的服务器即可。`docker-compose.yml` 包含应用（单镜像、单端口）和 MariaDB。
+一台能跑 Docker 的服务器即可，x86 与 ARM 均可。`docker-compose.yml` 包含应用（单镜像、单端口）和 MariaDB。
 
 ## 首次部署
 
@@ -45,10 +45,40 @@ location / {
 | `HTTP_PORT`、`DB_PORT` | 本机端口，默认 8080、3306（数据库只对本机开放） |
 | `MAIL_FROM` | 发件人，如 `示例公司 <sales@example.com>` |
 | `RESEND_API_KEY` 或 `SMTP_URL` | 邮件通道，二选一。都不设则不发邮件，需手动把报价链接发给客户 |
+| `IMAP_URL` | 可选，自动收取邮件询价，如 `imaps://用户名:密码@imap.example.com:993/INBOX`；特殊字符需 URL 编码（`@` 写成 `%40`） |
+| `IMAP_POLL_MINUTES` | 收信间隔（分钟），默认 5 |
+| `ANTHROPIC_API_KEY` | 可选，启用 AI 辅助，使用你自己的 Anthropic 密钥，费用由 Anthropic 向你收取 |
+| `AI_MODEL` | 默认 `claude-opus-5-6` |
 | `CATALOGHOUND_URL`、`CATALOGHOUND_TOKEN` | 可选的商品同步，token 只需 `catalog.read` |
 | `CATALOGHOUND_SYNC_MINUTES` | 自动同步间隔，0 为只手动同步 |
 
-修改后执行 `docker compose up -d`。邮件可在"设置 → 邮件"发送测试邮件并查看发送记录。
+修改后执行 `docker compose up -d`。邮件可在“设置 → 邮件与 AI”发送测试邮件并查看发送记录。
+
+## 邮件询价
+
+设置 `IMAP_URL` 后，系统从启用那一刻起收取新邮件，不处理旧邮件，也不会修改、移动或删除邮箱里的邮件。
+建议使用专门的询价邮箱和应用专用密码。自动回复、群发邮件会跳过；主题含报价单号且来自该客户的回信
+会归入对应报价单。启用 AI 时询价自动建单，否则在后台“邮件询价”里一键生成。系统不会自动回信。
+
+## AI 辅助与数据
+
+不设置 `ANTHROPIC_API_KEY` 时，不会向 Anthropic 发送任何数据。启用后，下列内容会发送给 Anthropic：
+
+| 功能 | 发送的内容 |
+|---|---|
+| 识别邮件询价（收到新邮件时自动进行） | 发件人姓名、邮件主题和正文，商品名称和 SKU。邮箱里每封未被跳过的新邮件都会发送 |
+| 起草回复 | 客户姓名、公司、国家、备注，询价明细；报价发出后还包括价格 |
+| 建议价格 | 商品、数量、客户等级、价目表价格和历史报价，不含客户名称 |
+| 翻译商品 | 商品文字 |
+
+结果都是草稿，由员工确认后才生效。默认模型 `claude-opus-5-6` 要求 Anthropic 账号允许保留数据 30 天；
+账号启用了零数据保留时，把 `AI_MODEL` 设为 `claude-opus-5-5`。模型因安全策略拒绝时，请求会自动改由
+Anthropic 指定的备用模型处理。
+
+## 员工账号
+
+在“设置 → 员工账号”添加。业务员负责报价、邮件询价、客户和开发票；财务负责发票、作废和收款，报价只读；
+商品、价格、设置和账号只有管理员能改。改动记录在“设置 → 操作记录”。
 
 ## 备份与恢复
 
@@ -71,6 +101,7 @@ docker compose exec -T quotehound tar -C /data -xf - < quotehound-data.tar
 ## 升级
 
 先备份，再更新代码并执行 `docker compose up -d --build`。数据库迁移在启动时自动执行；
+从 0.1.0 升级时，原有后台账号都成为管理员；“登录可见”的价格改为审核通过后才显示，可在设置中改回。
 迁移失败则容器不会启动，查看 `docker compose logs quotehound`。
 
 ## 忘记管理员密码

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { MediaRef, SiteSettings } from '@quotehound/shared';
-import { ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api, attempt } from '../api';
+import { api, attempt, can } from '../api';
 import ImagePicker from '../components/ImagePicker.vue';
 import { PRICE_VISIBILITY, PRODUCT, trim } from '../labels';
 const route = useRoute();
@@ -15,10 +15,12 @@ const busy = ref(false);
 const external = ref(false);
 const currency = ref('');
 const images = ref<MediaRef[]>([]);
+const ai = ref(false);
+const translating = ref(false);
 const categories = ref<Array<{ id: number; name: string; parentId: number | null }>>([]);
 const attributes = ref<Array<{ id: number; name: string }>>([]);
 const form = reactive({
-  name: '', slug: '', sku: '' as string | null, description: '' as string | null, categoryId: null as number | null, moq: 1, unit: 'pcs', basePrice: '', priceVisibility: 'inquiry', visibility: 'public', status: 'draft',
+  name: '', slug: '', sku: '' as string | null, description: '' as string | null, categoryId: null as number | null, moq: 1, unit: 'pcs', basePrice: '', priceVisibility: 'inquiry', visibility: 'public', status: 'draft', sampleAvailable: false, samplePrice: '',
   hsCode: '', originCountry: '', netWeightKg: '', grossWeightKg: '', sortOrder: 0, seoTitle: '', seoDescription: '',
   zh: { name: '', description: '', seoTitle: '', seoDescription: '' },
   attributes: [] as Array<{ attributeId: number | null; value: string; valueZh: string | null }>,
@@ -31,10 +33,11 @@ const tree = computed(() => {
   return out;
 });
 void attempt(async () => {
-  const [c, a, s] = await Promise.all([api.get<typeof categories.value>('/categories'), api.get<typeof attributes.value>('/attributes'), api.get<{ settings: SiteSettings }>('/settings')]);
+  const [c, a, s] = await Promise.all([api.get<typeof categories.value>('/categories'), api.get<typeof attributes.value>('/attributes'), api.get<{ settings: SiteSettings; ai: boolean }>('/settings')]);
   categories.value = c;
   attributes.value = a;
   currency.value = s.settings.currency;
+  ai.value = s.ai;
   if (!isNew) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const p = await api.get<any>(`/products/${id}`);
@@ -42,12 +45,30 @@ void attempt(async () => {
     images.value = p.images;
     for (const k of Object.keys(form) as Array<keyof typeof form>) if (k in p) (form as Record<string, unknown>)[k] = p[k] ?? '';
     Object.assign(form, {
-      categoryId: p.categoryId, basePrice: trim(p.basePrice), netWeightKg: trim(p.netWeightKg), grossWeightKg: trim(p.grossWeightKg), zh: { ...form.zh, ...p.translations.zh },
+      categoryId: p.categoryId, basePrice: trim(p.basePrice), samplePrice: trim(p.samplePrice), netWeightKg: trim(p.netWeightKg), grossWeightKg: trim(p.grossWeightKg), zh: { ...form.zh, ...p.translations.zh },
       variants: p.variants.map((v: { basePrice: string }) => ({ ...v, basePrice: trim(v.basePrice) })),
     });
   }
   ready.value = true;
 });
+/** Fills only the empty fields of the target language, so nothing you wrote is replaced. */
+async function translate(target: 'zh' | 'en') {
+  const zh = target === 'zh';
+  type Row = Record<string, unknown>;
+  const pairs: Array<[string, Row, string, Row, string]> = [
+    ...(['name', 'description', 'seoTitle', 'seoDescription'] as const).map((k): [string, Row, string, Row, string] => [k, form, k, form.zh, k]),
+    ...form.attributes.map((a, i): [string, Row, string, Row, string] => [`attribute ${i}`, a, 'value', a, 'valueZh']),
+    ...form.variants.map((v, i): [string, Row, string, Row, string] => [`option ${i}`, v, 'name', v, 'nameZh']),
+  ];
+  const open = pairs.map(([key, en, ek, cn, ck]) => ({ key, from: String((zh ? en[ek] : cn[ck]) ?? ''), row: zh ? cn : en, field: zh ? ck : ek })).filter((x) => x.from && !x.row[x.field]);
+  if (!open.length) return void ElMessage.info(`${zh ? '中文' : '英文'}没有需要填写的空字段`);
+  translating.value = true;
+  await attempt(async () => {
+    const r = await api.post<Record<string, string>>('/ai/translate', { target, texts: Object.fromEntries(open.map((x) => [x.key, x.from])) });
+    for (const x of open) if (r[x.key]) x.row[x.field] = r[x.key];
+  }, '已填入译文，请核对后保存');
+  translating.value = false;
+}
 async function save() {
   busy.value = true;
   const { zh, ...rest } = form;
@@ -71,8 +92,9 @@ async function remove() {
   <div v-if="ready">
     <div class="page-head">
       <h1>{{ isNew ? '新建商品' : form.name }}</h1>
-      <el-button v-if="!isNew && !external" @click="remove">删除</el-button>
-      <el-button type="primary" :loading="busy" @click="save">保存</el-button>
+      <template v-if="ai && !external && can()"><el-button :loading="translating" @click="translate('zh')">AI 译成中文</el-button><el-button :loading="translating" @click="translate('en')">AI 译成英文</el-button></template>
+      <el-button v-if="!isNew && !external && can()" @click="remove">删除</el-button>
+      <el-button v-if="can()" type="primary" :loading="busy" @click="save">保存</el-button>
     </div>
     <el-alert v-if="external" type="info" :closable="false" title="此商品由 CatalogHound 同步：名称、描述、图片、属性和规格请在 CatalogHound 修改。" style="margin-bottom: 16px" />
     <el-form label-position="top">
@@ -85,6 +107,8 @@ async function remove() {
           <el-form-item :label="`基准价（${currency}）`"><el-input v-model="form.basePrice" inputmode="decimal" placeholder="可不填" /></el-form-item>
           <el-form-item label="起订量 MOQ"><el-input-number v-model="form.moq" :min="1" :precision="0" style="width: 100%" /></el-form-item>
           <el-form-item label="单位"><el-input v-model="form.unit" /></el-form-item>
+          <el-form-item label="样品"><el-checkbox v-model="form.sampleAvailable">提供样品</el-checkbox></el-form-item>
+          <el-form-item v-if="form.sampleAvailable" :label="`样品单价（${currency}，0 为免费）`"><el-input v-model="form.samplePrice" inputmode="decimal" placeholder="留空为待报价" /></el-form-item>
         </div>
         <p class="muted" style="margin: 0">阶梯价和等级价在<router-link to="/price-lists">价目表</router-link>中设置。</p>
       </section>

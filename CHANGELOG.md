@@ -6,6 +6,39 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- Sample orders: sample price per product, sample requests on the storefront,
+  and a one-time credit of the sample fee on the bulk order.
+- WhatsApp buttons on product and quotation pages, and a prepared WhatsApp
+  message to the buyer in the admin.
+- PDF catalog with cover, by category and price tier.
+- Follow-ups: reminders for unanswered inquiries and quotations, and a next
+  follow-up date per quotation.
+- Dashboard: inquiries, quotation and win rates, payments per currency, top
+  customers.
+- Staff roles (administrator, sales, finance) and an audit log; quotation
+  history shows who changed which value.
+- Email inquiries: read a mailbox over IMAP (`IMAP_URL`) or paste an email.
+- Optional AI help with your own Anthropic key (`ANTHROPIC_API_KEY`): reads
+  email inquiries, drafts replies, suggests prices, translates products.
+- Price history per quotation line; emails to the buyer from the quotation.
+- Docker images for ARM (`linux/arm64`).
+
+### Changed
+- "Visible after login" prices now need an approved account. Turn this off in
+  Settings, Prices and reminders, to show them to every signed-in customer.
+- Existing admin accounts become administrators.
+- GitHub releases carry the text of this file.
+
+### Fixed
+- The inquiry API also accepts `contactName` and `companyName`; before, it
+  ignored them without an error.
+- Saving a quotation keeps a line's SKU, option and note when they are not sent.
+- Deposits get a due date by default; the form says that a payment without one
+  gets no reminders.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

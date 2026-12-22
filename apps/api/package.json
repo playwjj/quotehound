@@ -1,6 +1,6 @@
 {
   "name": "@quotehound/api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -14,12 +14,15 @@
     "admin:reset": "ts-node --transpile-only src/cli/reset-password.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@quotehound/shared": "workspace:*",
     "express": "^5.0.0",
+    "imapflow": "^2.15.1",
     "kysely": "^0.27.5",
+    "mailparser": "^3.15.7",
     "markdown-it": "^14.1.0",
     "mysql2": "^3.11.5",
     "nodemailer": "^7.0.0",
@@ -31,16 +34,17 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "ts-node": "^10.9.2",
-    "ts-node-dev": "^2.0.0",
-    "typescript": "^5.7.2",
     "@types/express": "^5.0.0",
+    "@types/mailparser": "^3.10.0",
     "@types/markdown-it": "^14.1.0",
     "@types/multer": "^2.0.0",
+    "@types/node": "^22.10.0",
     "@types/nodemailer": "^7.0.0",
     "@types/pdfkit": "^0.17.0",
-    "@types/sanitize-html": "^2.16.0"
+    "@types/sanitize-html": "^2.16.0",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.7.2"
   },
   "files": [
     "dist"

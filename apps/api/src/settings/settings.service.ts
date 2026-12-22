@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   companyAddress: '',
   contactEmail: '',
   contactPhone: '',
+  whatsapp: '',
   notifyEmail: '',
   logoMediaId: null,
   themeColor: '#0f4c81',
@@ -17,6 +18,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   currency: 'USD',
   timezone: 'UTC',
   pricesTaxInclusive: false,
+  loginPriceNeedsApproval: true,
   tagline: {},
   seoDescription: {},
   nav: [],
@@ -26,6 +28,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   taxPresets: [{ label: '出口零税率 / Export 0%', rate: '0' }, { label: '增值税 / VAT 13%', rate: '13' }],
   tiers: [STANDARD_TIER, 'silver', 'gold'],
   reminderDays: 3,
+  pendingReminderDays: 1,
+  quotedReminderDays: 3,
 };
 
 @Injectable()

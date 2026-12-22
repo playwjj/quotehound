@@ -1,7 +1,10 @@
 import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import type { PriceBreak } from '@quotehound/shared';
 import { priceAt, PricingService, priceKey } from './pricing.service';
 import { AdminGuard } from '../auth/sessions';
+import { diff, noteChanges } from '../auth/audit';
+import { ReadOnly } from '../auth/roles';
 import { f, zod } from '../common/http';
 import { DB, type Db } from '../db/database';
 import { SettingsService } from '../settings/settings.service';
@@ -26,6 +29,8 @@ const EntriesBody = z.object({
 const SuggestBody = z.object({
   tier: f.text(64),
   currency: f.currency,
+  /** Sample prices instead of the price list. */
+  sample: z.boolean().default(false),
   lines: z.array(z.object({ productId: f.id, variantId: f.id.nullish(), qty: z.number().int().min(1) })).max(200),
 });
 
@@ -72,8 +77,9 @@ export class PriceListsController {
 
   @Put('price-lists/:id')
   async update(@Param('id', ParseIntPipe) id: number, @Body(zod(ListBody)) body: z.output<typeof ListBody>) {
-    await this.find(id);
-    await this.db.updateTable('price_lists').set(await this.values(body)).where('id', '=', id).execute();
+    const values = await this.values(body);
+    noteChanges(diff(await this.find(id), values));
+    await this.db.updateTable('price_lists').set(values).where('id', '=', id).execute();
     return { ok: true };
   }
 
@@ -126,6 +132,16 @@ export class PriceListsController {
       const v = await this.db.selectFrom('product_variants').select('id').where('id', '=', body.variantId).where('product_id', '=', body.productId).executeTakeFirst();
       if (!v) throw new BadRequestException('The variant does not belong to this product');
     }
+    const own = await this.db
+      .selectFrom('price_tiers as t').innerJoin('products as p', 'p.id', 't.product_id').select(['p.name', 't.min_qty', 't.unit_price', 't.discount_pct'])
+      .where('t.price_list_id', '=', id).where('t.product_id', '=', body.productId).where('t.variant_id', body.variantId ? '=' : 'is', body.variantId)
+      .orderBy('t.min_qty').execute();
+    const label = (minQty: number, price: string | null, pct: string | null) => `≥${minQty}: ${price !== null ? Number(price) : `-${Number(pct)}%`}`;
+    noteChanges(diff(
+      { tiers: own.map((r) => label(r.min_qty, r.unit_price, r.discount_pct)).join(', ') },
+      { tiers: [...body.tiers].sort((x, y) => x.minQty - y.minQty).map((r) => label(r.minQty, r.unitPrice, r.discountPct)).join(', ') },
+      own[0]?.name ?? (await this.db.selectFrom('products').select('name').where('id', '=', body.productId).executeTakeFirst())?.name,
+    ));
     await this.db.transaction().execute(async (trx) => {
       await trx
         .deleteFrom('price_tiers')
@@ -147,7 +163,18 @@ export class PriceListsController {
 
   /** Price-list prices for quotation lines, to prefill the editor. */
   @Post('prices/suggest')
-  async suggest(@Body(zod(SuggestBody)) body: z.output<typeof SuggestBody>) {
+  @ReadOnly()
+  async suggest(@Body(zod(SuggestBody)) body: z.output<typeof SuggestBody>): Promise<Array<PriceBreak | null>> {
+    if (body.sample) {
+      const site = await this.settings.site();
+      const rows = body.lines.length && body.currency === site.currency
+        ? await this.db.selectFrom('products').select(['id', 'sample_price']).where('id', 'in', body.lines.map((l) => l.productId)).execute()
+        : [];
+      return body.lines.map((l) => {
+        const price = rows.find((r) => r.id === l.productId)?.sample_price;
+        return price ? { minQty: 1, unitPrice: price, taxInclusive: site.pricesTaxInclusive } : null;
+      });
+    }
     const prices = await this.pricing.resolve(body.lines, body.tier, body.currency);
     return body.lines.map((l) => priceAt(prices.get(priceKey(l)) ?? [], l.qty));
   }

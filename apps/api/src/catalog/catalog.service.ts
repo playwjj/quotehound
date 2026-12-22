@@ -1,7 +1,7 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Selectable } from 'kysely';
 import {
-  compareMoney, type CategoryNode, type Facet, type Locale, type PriceBreak, type ProductDetail, type ProductListing, type ProductSummary,
+  compareMoney, type CategoryNode, type Facet, type Locale, type PriceBreak, type ProductDetail, type SiteSettings, type ProductListing, type ProductSummary,
 } from '@quotehound/shared';
 import { tierOf, type Customer } from '../auth/sessions';
 import { plainText, renderContent } from '../common/render';
@@ -25,8 +25,24 @@ export interface ProductQuery {
   attrs: Record<string, string[]>;
 }
 
-export function canSeePrice(p: Pick<ProductRow, 'price_visibility'>, viewer: Customer | null): boolean {
-  return p.price_visibility === 'public' || (p.price_visibility === 'login' && viewer !== null);
+const BOOKLET_MAX = 500;
+export interface BookletItem {
+  name: string;
+  sku: string | null;
+  moq: number;
+  unit: string;
+  summary: string;
+  imageId: number | null;
+  specs: string[];
+  /** null: catalog without prices; []: on request. */
+  prices: PriceBreak[] | null;
+}
+export interface BookletGroup { title: string | null; items: BookletItem[] }
+
+/** "Login" prices also wait for the merchant's approval, unless the site turned that off. */
+export function canSeePrice(p: Pick<ProductRow, 'price_visibility'>, viewer: Customer | null, site: Pick<SiteSettings, 'loginPriceNeedsApproval'>): boolean {
+  if (p.price_visibility !== 'login') return p.price_visibility === 'public';
+  return viewer !== null && (viewer.approval_status === 'approved' || !site.loginPriceNeedsApproval);
 }
 
 /** What visitors see: published products, their visible prices, the category tree. */
@@ -106,7 +122,8 @@ export class CatalogService {
 
     if (query.priceMin || query.priceMax) {
       // Filter on the price this visitor sees; hidden prices never match, so the filter cannot probe them.
-      const open = hits.filter((h) => canSeePrice(h, viewer));
+      const site = await this.settings.site();
+      const open = hits.filter((h) => canSeePrice(h, viewer, site));
       const prices = await this.pricing.resolve(open.map((h) => ({ productId: h.id })), tierOf(viewer));
       hits = open.filter((h) => {
         const price = priceAt(prices.get(priceKey({ productId: h.id })) ?? [], h.moq)?.unitPrice;
@@ -182,7 +199,7 @@ export class CatalogService {
       this.imagesFor(ids),
       this.settings.site(),
     ]);
-    const open = rows.filter((r) => canSeePrice(r, viewer));
+    const open = rows.filter((r) => canSeePrice(r, viewer, site));
     const prices = await this.pricing.resolve(open.map((r) => ({ productId: r.id })), tierOf(viewer));
     const byId = new Map(rows.map((r) => [r.id, r]));
     return ids.flatMap((id) => {
@@ -210,7 +227,7 @@ export class CatalogService {
       this.settings.site(),
     ]);
     const refs: PriceRef[] = [{ productId: p.id }, ...variants.map((v) => ({ productId: p.id, variantId: v.id }))];
-    const prices = canSeePrice(p, viewer) ? await this.pricing.resolve(refs, tierOf(viewer)) : null;
+    const prices = canSeePrice(p, viewer, site) ? await this.pricing.resolve(refs, tierOf(viewer)) : null;
     const images = imagesBy.get(p.id) ?? [];
     const specs = new Map<string, ProductDetail['specs'][number]>();
     for (const a of attrs) {
@@ -226,6 +243,7 @@ export class CatalogService {
       seoTitle: translated(p.seo_title, p.translations, locale, 'seoTitle'),
       seoDescription: translated(p.seo_description, p.translations, locale, 'seoDescription'),
       category: category ? { slug: category.slug, name: translated(category.name, category.translations, locale, 'name') } : null,
+      sample: p.sample_available ? { price: canSeePrice(p, viewer, site) ? p.sample_price : null } : null,
       images: images.map((i) => ({ ...i, alt: i.alt || base.name })),
       specs: [...specs.values()],
       variants: variants.map((v) => {
@@ -233,5 +251,42 @@ export class CatalogService {
         return { id: v.id, sku: v.sku, name: translated(v.name, v.translations, locale, 'name'), priceBreaks: breaks?.length ? breaks : null };
       }),
     };
+  }
+
+  /** Public products for the PDF catalog, grouped by category; `tier` null leaves prices out. */
+  async booklet(locale: Locale, categoryId: number | null, tier: string | null): Promise<BookletGroup[]> {
+    const categories = await this.db.selectFrom('categories').selectAll().orderBy('sort_order').orderBy('name').execute();
+    let q = this.visible(null).selectAll('products');
+    if (categoryId) q = q.where('products.category_id', 'in', this.descendants(categories, categoryId));
+    const rows = await q.orderBy('products.sort_order').orderBy('products.id', 'desc').limit(BOOKLET_MAX + 1).execute();
+    if (rows.length > BOOKLET_MAX) throw new BadRequestException(`A catalog holds up to ${BOOKLET_MAX} products; choose a category`);
+    if (!rows.length) throw new BadRequestException('There are no public products to print');
+    const ids = rows.map((r) => r.id);
+    const [cover, attrs, prices] = await Promise.all([
+      this.db.selectFrom('product_media').select(['product_id', 'media_id']).where('product_id', 'in', ids).orderBy('sort_order').execute(),
+      this.db
+        .selectFrom('product_attributes as pa')
+        .innerJoin('attributes as a', 'a.id', 'pa.attribute_id')
+        .select(['pa.product_id', 'a.name', 'a.translations as attr_tr', 'pa.value', 'pa.translations as value_tr'])
+        .where('pa.product_id', 'in', ids)
+        .orderBy('a.sort_order').orderBy('a.id').orderBy('pa.id')
+        .execute(),
+      tier === null ? null : this.pricing.resolve(ids.map((productId) => ({ productId })), tier),
+    ]);
+    const item = (p: ProductRow): BookletItem => ({
+      name: translated(p.name, p.translations, locale, 'name'), sku: p.sku, moq: p.moq, unit: p.unit,
+      summary: plainText(translated(p.description, p.translations, locale, 'description'), 220),
+      imageId: cover.find((c) => c.product_id === p.id)?.media_id ?? null,
+      specs: attrs.filter((a) => a.product_id === p.id).slice(0, 6).map((a) => `${translated(a.name, a.attr_tr, locale, 'name')}: ${translated(a.value, a.value_tr, locale, 'value')}`),
+      prices: !prices ? null : p.price_visibility === 'inquiry' ? [] : (prices.get(priceKey({ productId: p.id })) ?? []),
+    });
+    // Category tree order; products without a category come last.
+    const order: Array<Selectable<CategoriesTable>> = [];
+    const walk = (parent: number | null) => categories.filter((c) => c.parent_id === parent).forEach((c) => { order.push(c); walk(c.id); });
+    walk(null);
+    return [
+      ...order.map((c) => ({ title: translated(c.name, c.translations, locale, 'name') as string | null, items: rows.filter((r) => r.category_id === c.id).map(item) })),
+      { title: null, items: rows.filter((r) => !order.some((c) => c.id === r.category_id)).map(item) },
+    ].filter((g) => g.items.length);
   }
 }

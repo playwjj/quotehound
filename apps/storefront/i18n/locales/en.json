@@ -53,7 +53,14 @@
     "taxIncluded": "Tax included",
     "taxExcluded": "Excluding tax",
     "specs": "Specifications",
-    "description": "Description"
+    "description": "Description",
+    "whatsapp": "Ask on WhatsApp",
+    "whatsappText": "Hello, I would like a quotation for {name} (SKU {sku}), quantity {qty}. {url}",
+    "sample": "Sample",
+    "sampleRequest": "Request a sample",
+    "sampleFree": "free",
+    "sampleOnRequest": "price on request",
+    "priceAfterApproval": "Price shown after your account is approved"
   },
   "inquiry": {
     "title": "Request a quotation",
@@ -77,7 +84,9 @@
     "submit": "Send inquiry",
     "sending": "Sending…",
     "unavailable": "Some items are no longer available and were removed.",
-    "sent": "Inquiry sent. We have emailed you a link to this page."
+    "sent": "Inquiry sent. We have emailed you a link to this page.",
+    "sampleTitle": "Request a sample",
+    "sampleHint": "We will reply with the sample fee and shipping cost."
   },
   "quote": {
     "title": "Quotation {n}",
@@ -118,7 +127,11 @@
     "commercial": "Commercial invoice",
     "due": "Due {date}",
     "paidOf": "{paid} paid",
-    "overdue": "Overdue"
+    "overdue": "Overdue",
+    "credit": "Sample fee credit",
+    "sample": "Sample order",
+    "whatsapp": "Send to us on WhatsApp",
+    "whatsappText": "Hello, about my inquiry {n}:"
   },
   "status": {
     "pending": "Awaiting quotation",
@@ -190,6 +203,7 @@
     "not_open": "This quotation can no longer be answered.",
     "unavailable": "An item in your basket is no longer available.",
     "variant_required": "Choose an option for every item.",
-    "below_moq": "An item is below its minimum order quantity."
+    "below_moq": "An item is below its minimum order quantity.",
+    "no_sample": "Samples of this product are not offered."
   }
 }

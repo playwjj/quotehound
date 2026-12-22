@@ -9,13 +9,15 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { Selectable } from 'kysely';
-import { STANDARD_TIER } from '@quotehound/shared';
+import { Reflector } from '@nestjs/core';
+import { STANDARD_TIER, type Role } from '@quotehound/shared';
 import { newToken, sha256 } from '../common/util';
 import { DB, type CustomersTable, type Db } from '../db/database';
 import { env } from '../env';
+import { READ_ONLY, ROLES } from './roles';
 
 export type Customer = Selectable<CustomersTable>;
-export interface Admin { id: number; email: string; name: string }
+export interface Admin { id: number; email: string; name: string; role: Role }
 type Kind = 'admin' | 'customer';
 
 const COOKIE: Record<Kind, string> = { admin: 'qh_admin', customer: 'qh_customer' };
@@ -82,7 +84,7 @@ export class Sessions {
   async admin(req: Request): Promise<Admin | null> {
     const id = await this.userId(req, 'admin');
     if (!id) return null;
-    return (await this.db.selectFrom('admins').select(['id', 'email', 'name']).where('id', '=', id).executeTakeFirst()) ?? null;
+    return (await this.db.selectFrom('admins').select(['id', 'email', 'name', 'role']).where('id', '=', id).executeTakeFirst()) ?? null;
   }
 
   async customer(req: Request): Promise<Customer | null> {
@@ -100,12 +102,15 @@ function assertSameOrigin(req: Request): void {
 
 @Injectable()
 export class AdminGuard implements CanActivate {
-  constructor(private readonly sessions: Sessions) {}
+  constructor(private readonly sessions: Sessions, private readonly reflector: Reflector) {}
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<AppRequest>();
     assertSameOrigin(req);
     const admin = await this.sessions.admin(req);
     if (!admin) throw new UnauthorizedException('Please sign in');
+    const allowed = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, [ctx.getHandler(), ctx.getClass()]);
+    const open = req.method === 'GET' || this.reflector.get<boolean>(READ_ONLY, ctx.getHandler());
+    if (admin.role !== 'admin' && !(allowed ? allowed.includes(admin.role) : open)) throw new ForbiddenException('Your role does not allow this');
     req.admin = admin;
     return true;
   }

@@ -96,6 +96,8 @@ export interface TotalsInput {
   discount?: Money | null;
   freight?: Money | null;
   duty?: Money | null;
+  /** Sample fee already paid, taken off the final total. */
+  credit?: Money | null;
 }
 
 export interface Totals {
@@ -105,6 +107,8 @@ export interface Totals {
   tax: Money;
   freight: Money;
   duty: Money;
+  /** Present only when a sample fee is credited. */
+  credit?: Money;
   total: Money;
 }
 
@@ -127,7 +131,8 @@ export function computeTotals(input: TotalsInput): Totals {
   const discount = round(toUnits(input.discount));
   const freight = round(toUnits(input.freight));
   const duty = round(toUnits(input.duty));
-  if (discount < 0n || freight < 0n || duty < 0n) throw new RangeError('Discount, freight and duty cannot be negative');
+  const credit = round(toUnits(input.credit));
+  if (discount < 0n || freight < 0n || duty < 0n || credit < 0n) throw new RangeError('Discount, freight, duty and sample credit cannot be negative');
   if (discount > subtotal) throw new RangeError('Order discount exceeds the subtotal');
 
   let running = 0n;
@@ -142,7 +147,8 @@ export function computeTotals(input: TotalsInput): Totals {
     return round(mulDiv(net, rate, 100n * SCALE + (taxInclusive ? rate : 0n)));
   });
   const tax = taxes.reduce((a, b) => a + b, 0n);
-  const total = subtotal - discount + (taxInclusive ? 0n : tax) + freight + duty;
+  const total = subtotal - discount + (taxInclusive ? 0n : tax) + freight + duty - credit;
+  if (total < 0n) throw new RangeError('The sample credit exceeds the total');
   if (total > MAX_UNITS) throw new RangeError('Total is too large');
   return {
     lines: amounts.map((a, i) => ({ amount: fromUnits(a), tax: fromUnits(taxes[i]!) })),
@@ -151,6 +157,7 @@ export function computeTotals(input: TotalsInput): Totals {
     tax: fromUnits(tax),
     freight: fromUnits(freight),
     duty: fromUnits(duty),
+    ...(credit ? { credit: fromUnits(credit) } : {}),
     total: fromUnits(total),
   };
 }

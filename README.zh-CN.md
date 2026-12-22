@@ -5,8 +5,7 @@
 
 [English](README.md) · [策划案](docs/plan.md) · [架构](docs/architecture.md)
 
-> 状态：首个版本 0.1.0 已发布，v1 功能已完成。“功能”一节列出的都已可用；v1.x 与 v2 的计划见
-> [docs/plan.md](docs/plan.md)。
+> 状态：“功能”一节列出的都已可用。已发布的版本和 `main` 上的新内容见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 为什么做
 
@@ -32,6 +31,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 ### 前台
 - 商品目录：分类树、属性筛选、搜索、详情页（规格表、阶梯价或"询价"按钮）
 - 询价篮：MOQ 校验、交期与备注
+- 样品申请；WhatsApp 按钮（跳转聊天，无需 API 账号）
 - 内容页（公司介绍、资质证书、工厂实拍、博客）做 SEO
 - 多语言（中/英起步）、URL 前缀、hreflang
 - SEO：SSR、sitemap、Product/Organization 结构化数据、meta 可编辑
@@ -39,7 +39,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 
 ### 客户侧
 - 批发客户注册、商家审核、客户等级
-- 登录后看等级价，未登录看零售价或询价按钮
+- 审核通过后看等级价，未登录看零售价或询价按钮
 - "我的询价单"：报价状态、接受/拒绝、付款状态
 
 ### 商家后台
@@ -49,6 +49,14 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
   税字段（出口零税率或国内增值税，含税/不含税口径切换）
 - 形式发票（PI）带收款账户、付款计划（定金/尾款）、手动登记收款、逾期提醒
 - 商业发票带 HS 编码与重量（报关用）
+- 样品单，样品费可抵扣大货
+- PDF 目录册，按分类和客户等级导出
+- 跟进日期，询价未报价、报价未回复自动提醒
+- 邮件询价：IMAP 自动收信或粘贴邮件
+- 经营看板：询价量、成交率、回款、客户排行
+- 角色权限（管理员/业务员/财务）与操作记录
+- 可选 AI 辅助（用自己的 Anthropic 密钥）：识别邮件询价、起草回复、建议价格、翻译商品
+  （[会发送哪些数据](docs/deployment.md)）
 - 线索管理（来源页/UTM）、邮件通知
 
 ### 明确不做
@@ -124,11 +132,11 @@ HTTPS、邮件、备份、升级见 [docs/deployment.md](docs/deployment.md)。
 
 与其它 Hound 项目一样 tag 驱动发版。推送 `v*` tag 会构建并推送 Docker 镜像到
 [passport888/quotehound](https://hub.docker.com/r/passport888/quotehound)
-（版本号 tag + `latest`），并创建 GitHub Release（自动生成 notes）。
+（版本号 tag + `latest`），并创建 GitHub Release，说明取自 `CHANGELOG.md` 中该版本的一节（必须存在）。镜像支持 amd64 与 arm64。
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。
@@ -137,8 +145,7 @@ lint、各 app build、测试，以及对 MariaDB 的迁移/种子冒烟测试�
 
 ## 路线图
 
-v1 已实现。接下来（v1.x）：WhatsApp 按钮、PDF 目录册、跟进提醒、样品单。
-见 [docs/plan.md](docs/plan.md)。
+计划中的 v1、v1.x、v2 均已实现。未做：嵌入 ChatHound 客服窗口。见 [docs/plan.md](docs/plan.md)。
 
 ## License
 

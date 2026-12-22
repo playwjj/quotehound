@@ -3,11 +3,13 @@ import { Migrator } from 'kysely';
 import { createDb, type Db } from './database';
 import * as initial from './migrations/001_initial';
 import * as v1 from './migrations/002_v1';
+import * as v1x from './migrations/003_v1x';
+import * as v2 from './migrations/004_v2';
 
 export async function migrateToLatest(db: Db): Promise<void> {
   const migrator = new Migrator({
     db,
-    provider: { getMigrations: async () => ({ '001_initial': initial, '002_v1': v1 }) },
+    provider: { getMigrations: async () => ({ '001_initial': initial, '002_v1': v1, '003_v1x': v1x, '004_v2': v2 }) },
   });
   const { error, results } = await migrator.migrateToLatest();
   for (const r of results ?? []) console.log(`${r.status}: ${r.migrationName}`);

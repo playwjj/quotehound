@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Query, Res, U
 import type { Response } from 'express';
 import { z } from 'zod';
 import { AdminGuard } from '../auth/sessions';
+import { Roles } from '../auth/roles';
 import { f, zod } from '../common/http';
 import { asLocale } from '../common/util';
 import { PdfService, sendPdf } from '../pdf/pdf.service';
@@ -48,28 +49,33 @@ export class InvoicesController {
   }
 
   @Post('invoices/proforma')
+  @Roles('sales', 'finance')
   async proforma(@Body(zod(ProformaBody)) b: z.output<typeof ProformaBody>) {
     return { id: await this.invoices.issueProforma(b.quoteId, b) };
   }
 
   @Post('invoices/commercial')
+  @Roles('sales', 'finance')
   async commercial(@Body(zod(CommercialBody)) b: z.output<typeof CommercialBody>) {
     return { id: await this.invoices.issueCommercial(b.quoteId, b) };
   }
 
   @Post('invoices/:id/void')
+  @Roles('finance')
   async void(@Param('id', ParseIntPipe) id: number, @Body(zod(z.object({ reason: f.text(512) }))) b: { reason: string }) {
     await this.invoices.void(id, b.reason);
     return this.invoices.get(id);
   }
 
   @Post('invoices/:id/payments')
+  @Roles('finance')
   async pay(@Param('id', ParseIntPipe) id: number, @Body(zod(PaymentBody)) b: z.output<typeof PaymentBody>) {
     await this.invoices.addPayment(id, b);
     return this.invoices.get(id);
   }
 
   @Delete('payments/:id')
+  @Roles('finance')
   async unpay(@Param('id', ParseIntPipe) id: number) {
     await this.invoices.removePayment(id);
     return { ok: true };
