@@ -6,8 +6,8 @@ for wholesale operations management**.
 
 [中文说明](README.zh-CN.md) · [Plan / 策划案](docs/plan.md) · [Architecture](docs/architecture.md)
 
-> Status: planning / pre-alpha. The plan and architecture docs are in place;
-> implementation has not started yet.
+> Status: pre-alpha. Scaffolding is in place (API, storefront, admin, Docker,
+> CI/release workflows); business features are under development.
 
 ## Why
 
