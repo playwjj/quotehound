@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "dev": "pnpm --parallel -r dev",
+    "dev": "pnpm build:shared && pnpm --parallel -r dev",
     "dev:api": "pnpm --filter @quotehound/api dev",
     "dev:admin": "pnpm --filter @quotehound/admin dev",
     "dev:storefront": "pnpm --filter @quotehound/storefront dev",
@@ -12,10 +12,15 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "db:migrate": "pnpm --filter @quotehound/api db:migrate",
-    "db:seed": "pnpm --filter @quotehound/api db:seed"
+    "db:seed": "pnpm --filter @quotehound/api db:seed",
+    "test": "pnpm --filter @quotehound/api test",
+    "build:shared": "pnpm --filter @quotehound/shared build",
+    "admin:reset": "pnpm --filter @quotehound/api admin:reset"
   },
   "devDependencies": {
     "typescript": "^5.7.2"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

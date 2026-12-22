@@ -1,29 +1,39 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useRoute } from 'vue-router';
+import { api, attempt, session } from './api';
 const route = useRoute();
+const active = computed(() => `/${route.path.split('/')[1]}`);
 const menu = [
-  { path: '/products', label: '商品' },
-  { path: '/inquiries', label: '询价' },
-  { path: '/quotes', label: '报价' },
-  { path: '/invoices', label: '发票' },
+  { path: '/quotes', label: '询价与报价' },
+  { path: '/invoices', label: '发票与收款' },
   { path: '/customers', label: '客户' },
+  { path: '/products', label: '商品' },
+  { path: '/taxonomy', label: '分类与属性' },
+  { path: '/price-lists', label: '价目表' },
+  { path: '/content', label: '页面与新闻' },
   { path: '/settings', label: '设置' },
 ];
+const shopUrl = import.meta.env.DEV ? 'http://localhost:3000/' : '/';
+const signOut = () => attempt(async () => {
+  await api.post('/auth/logout');
+  location.reload();
+});
 </script>
 
 <template>
   <router-view v-if="route.path === '/login'" />
   <el-container v-else style="min-height: 100vh">
-    <el-aside width="200px">
-      <div style="padding: 16px; font-weight: 700">QuoteHound</div>
-      <el-menu :default-active="route.path" router>
-        <el-menu-item v-for="item in menu" :key="item.path" :index="item.path">
-          {{ item.label }}
-        </el-menu-item>
+    <el-aside width="180px" style="background: #fff; border-right: 1px solid #e2e8f0">
+      <div style="padding: 18px 20px; font-weight: 700">QuoteHound</div>
+      <el-menu :default-active="active" router style="border-right: 0">
+        <el-menu-item v-for="item in menu" :key="item.path" :index="item.path">{{ item.label }}</el-menu-item>
       </el-menu>
+      <div class="muted" style="padding: 20px">
+        {{ session.admin?.name }}<br />
+        <a :href="shopUrl" target="_blank">查看前台</a> · <el-button link type="primary" @click="signOut">退出</el-button>
+      </div>
     </el-aside>
-    <el-main>
-      <router-view />
-    </el-main>
+    <el-main><router-view :key="route.path" /></el-main>
   </el-container>
 </template>

@@ -2,9 +2,10 @@
 export default {
   content: [
     './components/**/*.{vue,ts}',
-    './layouts/**/*.vue',
+    './composables/**/*.ts',
     './pages/**/*.vue',
     './app.vue',
+    './error.vue',
   ],
   theme: {
     extend: {

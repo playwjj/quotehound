@@ -5,7 +5,8 @@
 
 [English](README.md) · [策划案](docs/plan.md) · [架构](docs/architecture.md)
 
-> 状态：pre-alpha。脚手架已就位（API、前台、后台、Docker、CI/发版 workflow），业务功能开发中。
+> 状态：v1 功能已完成，尚未发版。“功能”一节列出的都已可用；v1.x 与 v2 的计划见
+> [docs/plan.md](docs/plan.md)。
 
 ## 为什么做
 
@@ -26,7 +27,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 
 **目录 → 询价 → 报价 → 形式发票（PI）→ 定金 → 尾款 → 商业发票**
 
-## 功能（规划）
+## 功能
 
 ### 前台
 - 商品目录：分类树、属性筛选、搜索、详情页（规格表、阶梯价或"询价"按钮）
@@ -42,7 +43,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - "我的询价单"：报价状态、接受/拒绝、付款状态
 
 ### 商家后台
-- 商品管理，或从 [CatalogHound](https://github.com/playwjj/cataloghound) 同步
+- 商品管理，或从 [CatalogHound](https://github.com/playwjj/cataloghound) 单向同步
 - 按客户等级的价目表、阶梯价（数量档）与百分比折扣
 - 报价流程：逐行定价、贸易术语（EXW/FOB/CIF/DDP）、运费、币种、有效期、
   税字段（出口零税率或国内增值税，含税/不含税口径切换）
@@ -90,21 +91,32 @@ docker compose up -d mariadb
 pnpm db:migrate
 pnpm db:seed
 
+pnpm build:shared    # 各 app 共用的类型与金额规则
+
 # 启动各 app（分终端，或 pnpm dev 全起）
 pnpm dev:api         # NestJS API      http://localhost:3001/healthz
 pnpm dev:storefront  # Nuxt 前台       http://localhost:3000
 pnpm dev:admin       # Vue 后台        http://localhost:5173
 ```
 
-全量构建：`pnpm build`；类型检查：`pnpm typecheck`。
+先打开后台：首次会要求创建管理员并设置站点名和币种。
+
+全量构建：`pnpm build`；类型检查：`pnpm typecheck`；测试：`pnpm test`
+（需要能建库的数据库账号，默认 `mysql://root:change-me-too@127.0.0.1:3306`，
+可用 `TEST_DATABASE_URL` 覆盖）。
 
 ## 部署
 
-单 Docker 镜像（API + 前台 SSR + 后台静态，小 supervisor 脚本）+ MariaDB：
+单 Docker 镜像（API + 前台 SSR + 后台静态，小 supervisor 脚本）+ MariaDB。
+先在 `.env` 设置 `DB_PASSWORD`、`DB_ROOT_PASSWORD`、`APP_URL`，然后：
 
 ```bash
 docker compose up -d --build
 ```
+
+只有一个端口：前台 `http://localhost:8080`，后台 `/admin`。
+**对外开放前先在 `/admin` 完成初始化**：在此之前，谁先打开谁就能创建管理员。
+HTTPS、邮件、备份、升级见 [docs/deployment.md](docs/deployment.md)。
 
 取舍：单镜像自托管最简单，代价是三进程一起扩缩；部署规模大了再拆容器。
 
@@ -121,12 +133,12 @@ git push origin v0.1.0
 
 需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。
 CI（`.github/workflows/ci.yml`）在 push/PR 到 `main` 时跑 install、typecheck、
-lint、各 app build，以及对 MariaDB 的迁移/种子冒烟测试。
+lint、各 app build、测试，以及对 MariaDB 的迁移/种子冒烟测试。
 
 ## 路线图
 
-见 [docs/plan.md](docs/plan.md)：6 周到 v1（目录 → 询价/报价 → 客户等级 →
-多语言/SEO → CatalogHound 同步 → Docker 发布）。
+v1 已实现。接下来（v1.x）：WhatsApp 按钮、PDF 目录册、跟进提醒、样品单。
+见 [docs/plan.md](docs/plan.md)。
 
 ## License
 

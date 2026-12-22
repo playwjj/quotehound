@@ -1,0 +1,182 @@
+<script setup lang="ts">
+import type { MediaRef, PublicSite, SiteSettings } from '@quotehound/shared';
+import { ElMessageBox } from 'element-plus';
+import { onUnmounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { api, attempt, session } from '../api';
+import ImagePicker from '../components/ImagePicker.vue';
+import LocalText from '../components/LocalText.vue';
+import { currencies, time } from '../labels';
+const tab = ref(String(useRoute().query.tab ?? 'site'));
+const s = ref<SiteSettings | null>(null);
+const mailProvider = ref<string | null>(null);
+const busy = ref(false);
+/** Images shown by the pickers, matched to the ids stored in settings. */
+const logo = ref<MediaRef[]>([]);
+const bannerImages = ref<MediaRef[][]>([]);
+const certificateImages = ref<MediaRef[][]>([]);
+const zones = Intl.supportedValuesOf('timeZone').concat('UTC');
+
+void attempt(async () => {
+  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null }>('/settings');
+  const site = (await (await fetch('/api/site')).json()) as PublicSite;
+  logo.value = site.logo ? [site.logo] : [];
+  bannerImages.value = site.banners.map((b) => (b.image ? [b.image] : []));
+  const byId = new Map(site.certificates.map((c) => [c.image.id, c.image]));
+  certificateImages.value = r.settings.certificates.map((c) => (byId.has(c.mediaId) ? [byId.get(c.mediaId)!] : []));
+  mailProvider.value = r.mailProvider;
+  s.value = r.settings;
+});
+async function save() {
+  busy.value = true;
+  await attempt(async () => {
+    const v = s.value!;
+    s.value = await api.put<SiteSettings>('/settings', {
+      ...v, logoMediaId: logo.value[0]?.id ?? null,
+      banners: v.banners.map((b, i) => ({ ...b, mediaId: bannerImages.value[i]?.[0]?.id ?? null })),
+      certificates: v.certificates.flatMap((c, i) => (certificateImages.value[i]?.[0] ? [{ ...c, mediaId: certificateImages.value[i]![0]!.id }] : [])),
+    });
+    certificateImages.value = certificateImages.value.filter((x) => x.length);
+  }, '设置已保存');
+  busy.value = false;
+}
+
+// ---- mail, admins, CatalogHound
+interface MailRow { id: number; recipient: string; subject: string; status: string; error: string | null; createdAt: string }
+const emails = ref<MailRow[]>([]);
+const admins = ref<Array<{ id: number; email: string; name: string }>>([]);
+interface Sync { configured: boolean; running: boolean; finishedAt: string | null; error: string | null; result: { updated: number; unchanged: number; hidden: number; warnings: string[] } | null }
+const sync = ref<Sync | null>(null);
+const MAIL: Record<string, string> = { queued: '等待发送', sent: '已发送', failed: '发送失败', skipped: '未配置邮件，未发送' };
+const loadEmails = () => attempt(async () => (emails.value = await api.get('/emails')));
+const loadAdmins = () => attempt(async () => (admins.value = await api.get('/admins')));
+let timer: ReturnType<typeof setTimeout> | undefined;
+const loadSync = () => attempt(async () => {
+  sync.value = await api.get('/cataloghound');
+  clearTimeout(timer);
+  if (sync.value?.running) timer = setTimeout(loadSync, 2000);
+});
+onUnmounted(() => clearTimeout(timer));
+void loadEmails();
+void loadAdmins();
+void loadSync();
+const startSync = async () => {
+  if (await attempt(() => api.post('/cataloghound/sync'))) await loadSync();
+};
+const newAdmin = reactive({ email: '', name: '', password: '' });
+const addAdmin = async () => {
+  if (await attempt(() => api.post('/admins', newAdmin), '已添加')) {
+    Object.assign(newAdmin, { email: '', name: '', password: '' });
+    await loadAdmins();
+  }
+};
+const removeAdmin = async (a: { id: number; email: string }) => {
+  if (!(await ElMessageBox.confirm('该账号会立即退出登录。', `删除管理员 ${a.email}？`, { type: 'warning' }).catch(() => false))) return;
+  if (await attempt(() => api.del(`/admins/${a.id}`), '已删除')) await loadAdmins();
+};
+const pw = reactive({ current: '', next: '' });
+const changePassword = async () => {
+  if (await attempt(() => api.put('/auth/password', pw), '密码已修改，其他设备已退出')) Object.assign(pw, { current: '', next: '' });
+};
+</script>
+
+<template>
+  <div v-if="s">
+    <div class="page-head"><h1>设置</h1><el-button v-if="!['mail', 'admins', 'sync'].includes(tab)" type="primary" :loading="busy" @click="save">保存</el-button></div>
+    <el-tabs v-model="tab">
+      <el-tab-pane name="site" label="站点">
+        <el-form label-position="top" class="panel">
+          <div class="grid2">
+            <el-form-item label="站点名称"><el-input v-model="s.siteName" /></el-form-item><el-form-item label="公司全称（打印在单据上）"><el-input v-model="s.companyName" /></el-form-item>
+            <el-form-item label="对外联系邮箱"><el-input v-model="s.contactEmail" /></el-form-item><el-form-item label="联系电话"><el-input v-model="s.contactPhone" /></el-form-item>
+            <el-form-item label="通知邮箱（接收新询价、收款提醒）"><el-input v-model="s.notifyEmail" /></el-form-item><el-form-item label="公司地址"><el-input v-model="s.companyAddress" type="textarea" /></el-form-item>
+          </div>
+          <div class="grid2">
+            <el-form-item label="主题色"><el-color-picker v-model="s.themeColor" /></el-form-item>
+            <el-form-item label="启用语言"><el-checkbox-group v-model="s.locales"><el-checkbox value="en">English</el-checkbox><el-checkbox value="zh">中文</el-checkbox></el-checkbox-group></el-form-item>
+            <el-form-item label="默认语言"><el-select v-model="s.defaultLocale"><el-option value="en" label="English" /><el-option value="zh" label="中文" /></el-select></el-form-item>
+            <el-form-item label="时区（决定有效期和到期日）"><el-select v-model="s.timezone" filterable><el-option v-for="z in zones" :key="z" :value="z" /></el-select></el-form-item>
+          </div>
+          <el-form-item label="Logo（同时用于 PDF）"><ImagePicker v-model="logo" single /></el-form-item>
+          <el-form-item label="一句话介绍"><LocalText v-model="s.tagline" /></el-form-item><el-form-item label="首页 SEO 描述"><LocalText v-model="s.seoDescription" /></el-form-item>
+        </el-form>
+      </el-tab-pane>
+      <el-tab-pane name="home" label="首页与导航">
+        <section class="panel">
+          <h2>导航 <span class="muted">"产品""新闻"和"资质证书"自动显示</span></h2>
+          <div v-for="(n, i) in s.nav" :key="i" class="toolbar"><el-input v-model="n.label.en" placeholder="English" style="width: 160px" /><el-input v-model="n.label.zh" placeholder="中文" style="width: 160px" /><el-input v-model="n.url" placeholder="/pages/about 或 https://…" style="width: 260px" /><el-button link type="danger" @click="s.nav.splice(i, 1)">删除</el-button></div>
+          <el-button size="small" @click="s.nav.push({ label: {}, url: '' })">添加导航</el-button>
+        </section>
+        <section class="panel">
+          <h2>首页横幅 <span class="muted">第一条为首屏主视觉</span></h2>
+          <div v-for="(b, i) in s.banners" :key="i" style="border-bottom: 1px solid #e2e8f0; margin-bottom: 12px; padding-bottom: 12px">
+            <div class="grid2"><el-form-item label="标题" label-position="top"><LocalText v-model="b.title" /></el-form-item><el-form-item label="文字" label-position="top"><LocalText v-model="b.text" /></el-form-item></div>
+            <el-form-item label="链接"><el-input v-model="b.url" placeholder="/products" style="width: 260px" /></el-form-item>
+            <ImagePicker :model-value="bannerImages[i] ?? []" single @update:model-value="bannerImages[i] = $event" />
+            <el-button link type="danger" @click="s.banners.splice(i, 1); bannerImages.splice(i, 1)">删除横幅</el-button>
+          </div>
+          <el-button size="small" @click="s.banners.push({ mediaId: null, title: {}, text: {}, url: '' }); bannerImages.push([])">添加横幅</el-button>
+        </section>
+        <section class="panel">
+          <h2>资质证书</h2>
+          <div v-for="(c, i) in s.certificates" :key="i" class="toolbar"><div style="width: 260px"><LocalText v-model="c.title" /></div><ImagePicker :model-value="certificateImages[i] ?? []" single @update:model-value="certificateImages[i] = $event" /><el-button link type="danger" @click="s.certificates.splice(i, 1); certificateImages.splice(i, 1)">删除</el-button></div>
+          <el-button size="small" @click="s.certificates.push({ mediaId: 0, title: {} }); certificateImages.push([])">添加证书</el-button>
+        </section>
+      </el-tab-pane>
+      <el-tab-pane name="trade" label="价格与税">
+        <el-form label-position="top" class="panel">
+          <div class="grid2">
+            <el-form-item label="默认币种（商品基准价的币种，修改后不会换算已有价格）"><el-select v-model="s.currency"><el-option v-for="c in currencies" :key="c" :value="c" /></el-select></el-form-item>
+            <el-form-item label="基准价口径"><el-radio-group v-model="s.pricesTaxInclusive"><el-radio :value="false">不含税</el-radio><el-radio :value="true">含税</el-radio></el-radio-group></el-form-item>
+            <el-form-item label="到期前几天发送付款提醒"><el-input-number v-model="s.reminderDays" :min="0" :max="60" /></el-form-item>
+          </div>
+          <el-form-item label="客户等级（standard 为所有人，不可删除）"><el-select v-model="s.tiers" multiple filterable allow-create default-first-option style="width: 100%" /></el-form-item>
+          <h2>税率预设 <span class="muted">系统只记录税率并汇总，不判断适用税率</span></h2>
+          <div v-for="(t, i) in s.taxPresets" :key="i" class="toolbar"><el-input v-model="t.label" placeholder="名称" style="width: 260px" /><el-input v-model="t.rate" style="width: 110px"><template #append>%</template></el-input><el-button link type="danger" @click="s.taxPresets.splice(i, 1)">删除</el-button></div>
+          <el-button size="small" @click="s.taxPresets.push({ label: '', rate: '0' })">添加税率</el-button>
+        </el-form>
+      </el-tab-pane>
+      <el-tab-pane name="bank" label="收款账户">
+        <p class="muted">开形式发票时选择。已开具的发票保留当时的账户信息。</p>
+        <el-form v-for="(b, i) in s.bankAccounts" :key="i" label-position="top" class="panel">
+          <div class="grid2">
+            <el-form-item label="内部名称"><el-input v-model="b.label" /></el-form-item><el-form-item label="币种"><el-select v-model="b.currency"><el-option v-for="c in currencies" :key="c" :value="c" /></el-select></el-form-item>
+            <el-form-item label="收款人"><el-input v-model="b.beneficiary" /></el-form-item><el-form-item label="开户行"><el-input v-model="b.bankName" /></el-form-item>
+            <el-form-item label="账号"><el-input v-model="b.accountNumber" /></el-form-item><el-form-item label="SWIFT"><el-input v-model="b.swift" /></el-form-item><el-form-item label="银行地址"><el-input v-model="b.bankAddress" /></el-form-item>
+          </div>
+          <el-button link type="danger" @click="s.bankAccounts.splice(i, 1)">删除此账户</el-button>
+        </el-form>
+        <el-button @click="s.bankAccounts.push({ label: '', currency: s.currency, beneficiary: s.companyName, bankName: '', accountNumber: '', swift: '', bankAddress: '' })">添加账户</el-button>
+      </el-tab-pane>
+      <el-tab-pane name="mail" label="邮件">
+        <section class="panel">
+          <p v-if="mailProvider">邮件通过 {{ mailProvider === 'resend' ? 'Resend' : 'SMTP' }} 发送。<el-button size="small" @click="attempt(() => api.post('/settings/test-email'), `测试邮件已发送到 ${session.admin?.email}`)">发送测试邮件</el-button></p>
+          <el-alert v-else type="warning" :closable="false" title="邮件未配置：客户收不到报价通知，请手动复制客户链接。" description="在服务器环境变量中设置 MAIL_FROM，以及 RESEND_API_KEY 或 SMTP_URL，然后重启。" />
+        </section>
+        <section class="panel">
+          <div class="page-head"><h1 style="font-size: 16px">最近邮件</h1><el-button size="small" @click="loadEmails">刷新</el-button></div>
+          <el-table :data="emails" size="small" empty-text="还没有邮件"><el-table-column prop="recipient" label="收件人" width="220" /><el-table-column prop="subject" label="主题" /><el-table-column label="状态" width="180"><template #default="{ row }">{{ MAIL[row.status] }}<div v-if="row.error" class="muted">{{ row.error }}</div></template></el-table-column><el-table-column label="时间" width="170"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column></el-table>
+        </section>
+      </el-tab-pane>
+      <el-tab-pane name="sync" label="CatalogHound">
+        <section v-if="sync" class="panel">
+          <p v-if="!sync.configured">可选功能：从 CatalogHound 单向同步已发布的商品。在服务器环境变量中设置 CATALOGHOUND_URL 和 CATALOGHOUND_TOKEN（只需 catalog.read 权限），然后重启。</p>
+          <template v-else>
+            <p>名称、描述、图片、属性、规格、分类和基准价以 CatalogHound 为准；起订量、可见性、报关信息在这里维护。新同步的商品默认"询价"。</p>
+            <el-button type="primary" :loading="sync.running" @click="startSync">{{ sync.running ? '同步中' : '立即同步' }}</el-button>
+            <el-alert v-if="sync.error" type="error" :closable="false" :title="`上次同步失败：${sync.error}`" style="margin-top: 12px" />
+            <p v-else-if="sync.result" class="muted">上次同步 {{ time(sync.finishedAt) }}：更新 {{ sync.result.updated }}，无变化 {{ sync.result.unchanged }}，下架 {{ sync.result.hidden }}</p>
+            <p v-for="w in sync.result?.warnings" :key="w" class="muted">{{ w }}</p>
+          </template>
+        </section>
+      </el-tab-pane>
+      <el-tab-pane name="admins" label="管理员">
+        <section class="panel">
+          <el-table :data="admins" size="small"><el-table-column prop="name" label="姓名" /><el-table-column prop="email" label="邮箱" /><el-table-column width="80"><template #default="{ row }"><el-button v-if="row.id !== session.admin?.id" link type="danger" @click="removeAdmin(row)">删除</el-button></template></el-table-column></el-table>
+          <form class="toolbar" style="margin-top: 16px" @submit.prevent="addAdmin"><el-input v-model="newAdmin.name" placeholder="姓名" style="width: 140px" /><el-input v-model="newAdmin.email" placeholder="邮箱" style="width: 200px" /><el-input v-model="newAdmin.password" type="password" placeholder="初始密码（至少 10 位）" autocomplete="new-password" style="width: 200px" /><el-button native-type="submit">添加管理员</el-button></form>
+        </section>
+        <section class="panel"><h2>修改我的密码</h2><form class="toolbar" @submit.prevent="changePassword"><el-input v-model="pw.current" type="password" placeholder="当前密码" autocomplete="current-password" style="width: 200px" /><el-input v-model="pw.next" type="password" placeholder="新密码（至少 10 位）" autocomplete="new-password" style="width: 200px" /><el-button native-type="submit">修改</el-button></form></section>
+      </el-tab-pane>
+    </el-tabs>
+  </div>
+</template>

@@ -1,20 +1,33 @@
+import { fileURLToPath } from 'node:url';
+
 // QuoteHound storefront: Nuxt SSR + Tailwind CSS.
-// Merchant theme colors are injected as CSS variables (see assets/css/tailwind.css),
+// Merchant theme colors are injected as CSS variables (see app.vue),
 // so branding changes never need a rebuild.
+// The browser always calls /api and /media on its own origin: the dev server
+// proxies them here, the API gateway does in production.
+const api = `http://127.0.0.1:${process.env.API_PORT ?? 3001}`;
+
 export default defineNuxtConfig({
   compatibilityDate: '2024-12-22',
-  modules: ['@nuxtjs/tailwindcss'],
+  modules: ['@nuxtjs/tailwindcss', '@nuxtjs/i18n'],
+  devtools: { enabled: false },
+  alias: { '@quotehound/shared': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)) },
   runtimeConfig: {
-    public: {
-      apiBase: process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:3001',
-    },
+    apiInternal: api, // NUXT_API_INTERNAL
+    public: { appUrl: process.env.APP_URL ?? 'http://localhost:3000' }, // NUXT_PUBLIC_APP_URL
   },
-  app: {
-    head: {
-      title: 'QuoteHound',
-      meta: [
-        { name: 'description', content: 'B2B product catalog — browse and request a quote.' },
-      ],
-    },
+  i18n: {
+    strategy: 'prefix',
+    defaultLocale: 'en',
+    locales: [
+      { code: 'en', language: 'en', name: 'English', file: 'en.json' },
+      { code: 'zh', language: 'zh-CN', name: '中文', file: 'zh.json' },
+    ],
+    detectBrowserLanguage: { useCookie: true, cookieKey: 'qh_locale', redirectOn: 'root' },
+    bundle: { optimizeTranslationDirective: false },
+  },
+  nitro: {
+    devProxy: { '/api': { target: `${api}/api` }, '/media': { target: `${api}/media` } },
+    compressPublicAssets: true,
   },
 });

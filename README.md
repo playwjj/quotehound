@@ -6,8 +6,8 @@ for wholesale operations management**.
 
 [中文说明](README.zh-CN.md) · [Plan / 策划案](docs/plan.md) · [Architecture](docs/architecture.md)
 
-> Status: pre-alpha. Scaffolding is in place (API, storefront, admin, Docker,
-> CI/release workflows); business features are under development.
+> Status: v1 feature-complete, not yet released. Everything under "Features"
+> works; [docs/plan.md](docs/plan.md) lists what is planned for v1.x and v2.
 
 ## Why
 
@@ -32,7 +32,7 @@ that does the whole loop:
 
 **Catalog → Inquiry → Quotation → Proforma Invoice → Deposit → Balance → Commercial Invoice**
 
-## Features (planned)
+## Features
 
 ### Storefront
 - Product catalog: category tree, attribute filters, search, detail pages with
@@ -49,7 +49,7 @@ that does the whole loop:
 - "My inquiries": quote status, accept/decline, payment status
 
 ### Merchant admin
-- Product management, or sync from [CatalogHound](https://github.com/playwjj/cataloghound)
+- Product management, or one-way sync from [CatalogHound](https://github.com/playwjj/cataloghound)
 - Price lists per customer tier, quantity tiers (price breaks) and % discounts
 - Quotation workflow: line-by-line pricing, Incoterms (EXW/FOB/CIF/DDP),
   freight, currency, validity, tax fields (export zero-rated or domestic VAT,
@@ -100,22 +100,34 @@ docker compose up -d mariadb
 pnpm db:migrate
 pnpm db:seed
 
+pnpm build:shared    # types and money rules used by all apps
+
 # Run apps (separate terminals, or `pnpm dev` for all)
 pnpm dev:api         # NestJS API      http://localhost:3001/healthz
 pnpm dev:storefront  # Nuxt storefront http://localhost:3000
 pnpm dev:admin       # Vue admin       http://localhost:5173
 ```
 
-Build everything: `pnpm build`. Typecheck: `pnpm typecheck`.
+Open the admin first: it asks for the administrator account, site name and currency.
+
+Build everything: `pnpm build`. Typecheck: `pnpm typecheck`. Tests: `pnpm test`
+(needs a database account that may create databases; default
+`mysql://root:change-me-too@127.0.0.1:3306`, override with `TEST_DATABASE_URL`).
 
 ## Deployment
 
 Single Docker image (API + storefront SSR + admin static, small supervisor
-script) plus MariaDB:
+script) plus MariaDB. Set `DB_PASSWORD`, `DB_ROOT_PASSWORD` and `APP_URL` in
+`.env`, then:
 
 ```bash
 docker compose up -d --build
 ```
+
+Everything is on one port: storefront at `http://localhost:8080`, admin at
+`/admin`. **Complete the setup page at `/admin` before exposing the site**: until
+then, whoever opens it first creates the administrator. HTTPS, email, backups
+and upgrades: [docs/deployment.md](docs/deployment.md).
 
 Trade-off: one image is the simplest self-hosted story, at the cost of
 scaling the three processes together. Split into per-app containers later if
@@ -134,14 +146,13 @@ git push origin v0.1.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
-CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, builds and a
+CI (`.github/workflows/ci.yml`) runs install, typecheck, lint, builds, tests and a
 migration/seed smoke test against MariaDB on every push/PR to `main`.
 
 ## Roadmap
 
-See [docs/plan.md](docs/plan.md) for the full plan and milestones
-(6-week path to v1: catalog → inquiry/quotation → customer tiers →
-i18n/SEO → CatalogHound sync → Docker release).
+v1 is implemented. Next (v1.x): WhatsApp button, PDF catalog, follow-up
+reminders, sample orders. See [docs/plan.md](docs/plan.md).
 
 ## License
 

@@ -1,7 +1,8 @@
 # Contributing
 
-QuoteHound is pre-alpha: plan and architecture first, code second.
-Issues and discussion on scope are welcome before implementation starts.
+v1 is feature-complete. Please open an issue to discuss scope before starting on
+something that is not in `docs/plan.md`. `pnpm typecheck`, `pnpm lint` and
+`pnpm test` must pass.
 
 ## Ground rules
 

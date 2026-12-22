@@ -1,10 +1,43 @@
-import { Module } from '@nestjs/common';
-import { createDb, DB } from './db/database';
+import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { AdminGuard, CustomerGuard, Sessions, ViewerGuard } from './auth/sessions';
+import { AdminCatalogController } from './catalog/admin-catalog.controller';
+import { CatalogController } from './catalog/catalog.controller';
+import { CatalogService } from './catalog/catalog.service';
+import { RateLimiter } from './common/http';
+import { AdminContentController, ContentController } from './content/content.controllers';
+import { AccountController, AdminCustomersController, CustomerAuthController } from './customers/customers.controllers';
+import { createDb, DB, type Db } from './db/database';
 import { HealthController } from './health.controller';
-import { ProductsController } from './products.controller';
+import { InvoicesController } from './invoices/invoices.controller';
+import { InvoicesService } from './invoices/invoices.service';
+import { JobsService } from './jobs/jobs.service';
+import { MailService } from './mail/mail.service';
+import { MediaController } from './media/media.controller';
+import { MediaService } from './media/media.service';
+import { PdfService } from './pdf/pdf.service';
+import { PriceListsController } from './pricing/price-lists.controller';
+import { PricingService } from './pricing/pricing.service';
+import { AdminQuotesController, BuyerQuotesController } from './quotes/quotes.controllers';
+import { QuotesService } from './quotes/quotes.service';
+import { AdminAuthController, AdminSettingsController, SiteController } from './settings/settings.controllers';
+import { SettingsService } from './settings/settings.service';
+import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.service';
 
 @Module({
-  controllers: [HealthController, ProductsController],
-  providers: [{ provide: DB, useFactory: () => createDb() }],
+  controllers: [
+    HealthController, SiteController, CatalogController, ContentController, BuyerQuotesController, CustomerAuthController, AccountController,
+    AdminAuthController, AdminSettingsController, AdminCatalogController, PriceListsController, AdminQuotesController, InvoicesController,
+    AdminCustomersController, AdminContentController, MediaController, CatalogHoundController,
+  ],
+  providers: [
+    { provide: DB, useFactory: () => createDb() },
+    Sessions, AdminGuard, ViewerGuard, CustomerGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
+    InvoicesService, QuotesService, PdfService, CatalogHoundSync, JobsService,
+  ],
 })
-export class AppModule {}
+export class AppModule implements OnApplicationShutdown {
+  constructor(@Inject(DB) private readonly db: Db) {}
+  onApplicationShutdown(): Promise<void> {
+    return this.db.destroy();
+  }
+}

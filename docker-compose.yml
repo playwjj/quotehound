@@ -1,11 +1,14 @@
 services:
   mariadb:
     image: mariadb:11
+    restart: unless-stopped
     environment:
       MARIADB_DATABASE: quotehound
       MARIADB_USER: quotehound
-      MARIADB_PASSWORD: change-me
-      MARIADB_ROOT_PASSWORD: change-me-too
+      MARIADB_PASSWORD: ${DB_PASSWORD:-change-me}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-change-me-too}
+    ports:
+      - "127.0.0.1:${DB_PORT:-3306}:3306"   # this machine only
     volumes:
       - mariadb-data:/var/lib/mysql
     healthcheck:
@@ -15,18 +18,23 @@ services:
       retries: 20
 
   quotehound:
+    image: passport888/quotehound:latest
     build: .
+    restart: unless-stopped
     depends_on:
       mariadb:
         condition: service_healthy
     environment:
-      DATABASE_URL: mysql://quotehound:change-me@mariadb:3306/quotehound
-      API_PORT: "3001"
-      NUXT_PUBLIC_API_BASE: http://localhost:3001
+      DATABASE_URL: mysql://quotehound:${DB_PASSWORD:-change-me}@mariadb:3306/quotehound
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
+      CATALOGHOUND_URL: ${CATALOGHOUND_URL:-}
+      CATALOGHOUND_TOKEN: ${CATALOGHOUND_TOKEN:-}
+      CATALOGHOUND_SYNC_MINUTES: ${CATALOGHOUND_SYNC_MINUTES:-0}
     ports:
-      - "3000:3000"   # storefront
-      - "3001:3001"   # api
-      - "5173:5173"   # admin
+      - "${HTTP_PORT:-8080}:8080"   # storefront at /, admin at /admin, API at /api
     volumes:
       - quotehound-data:/data
 

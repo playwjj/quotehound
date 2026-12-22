@@ -1,4 +1,4 @@
-# QuoteHound 架构（草案，2026-12-22）
+# QuoteHound 架构（v1，2026-12-22）
 
 ## 技术选型
 
@@ -13,7 +13,7 @@
 | 前台 | Nuxt（Vue 3 SSR） | SEO 是 B2B 展示站命门；路由/i18n/图片/sitemap 现成模块，避免 Vite SSR 自研轮子 |
 | 部署 | 单 Docker 镜像 + compose（app + MariaDB） | 自托管开箱即用，与其他 Hound 一致 |
 | 邮件 | Resend API / SMTP 二选一 | 询价/报价/付款提醒通知 |
-| 图片 | 本地存储起步，S3/R2 可选；sharp 做 WebP/多尺寸 | 图片管线是展示站性能关键 |
+| 图片 | 本地存储（`DATA_DIR`）；sharp 做 WebP/多尺寸。S3/R2 未实现 | 图片管线是展示站性能关键 |
 
 仓库结构：pnpm monorepo（apps/api、apps/admin、apps/storefront、packages/shared）。
 
@@ -55,16 +55,34 @@
   islands 拼凑不如全 Vue 一致；团队已有 Nuxt 经验（story-engine-web）。
 - 备选 Vite SSR 自研：最轻，但路由、i18n、SEO meta、sitemap 全要自己拼，
   省的体积不值维护成本。
-- Nuxt 现成件：@nuxtjs/i18n（多语言+hreflang）、@nuxt/image（WebP/多尺寸）、
-  sitemap/robots 模块、useSeoMeta。
-- 部署形态：单镜像内双进程（NestJS API + Nuxt SSR，supervisor 拉起），
-  或 compose 双容器；对外仍是"一个 compose 起全站"。
+- Nuxt 现成件：@nuxtjs/i18n（多语言）、useSeoMeta。多尺寸图片由 API 上传时生成，
+  sitemap/robots 是两个小的 server route，未用额外模块。
+- 部署形态：单镜像内双进程（NestJS API + Nuxt SSR，`docker/supervisor.mjs` 拉起，
+  任一退出则容器退出并由 Docker 重启）。
 - 前台不直连数据库，一律走 NestJS API，与后台共用 packages/shared 类型。
 - CSS 分工：前台 Tailwind（商家主题色/字体走 CSS 变量注入，不重编译）；
   后台 Element Plus。备选 UnoCSS（Vue 生态、更快），但 Tailwind 生态与
   现成模板/组件资源更厚，选 Tailwind。
 
-## 待预研
+## 请求路径
 
-1. PDF 生成：服务端 headless 渲染 vs 模板库（报价单/PI/发票版式）
-2. CatalogHound 同步协议：复用其对外 API 与授权模型
+对外只有一个端口，由 API 进程监听：`/api`、`/media`、`/healthz` 自己处理，`/admin`
+返回后台静态文件，其余转发给只监听本机的 Nuxt。浏览器请求全部同源，不需要 CORS，
+会话 cookie 为 HttpOnly。开发时由 Nuxt 与 Vite 各自代理 `/api`、`/media` 到 :3001。
+
+## 关键规则
+
+- 取价顺序：客户等级的价目表 → standard 价目表 → 商品基准价；同一价目表内规格价优先于
+  商品价，再到整表折扣。等级价只对审核通过的客户生效。折扣百分比只用于站点默认币种。
+- 报价每次发送产生新版本号，客户只能接受自己看到的那个版本。
+- 付款记在形式发票上；"逾期"由到期日实时推算，不单独存储。已有收款的发票不能作废。
+- 游客询价不会因为邮箱相同就自动归到注册账号，因为注册邮箱未经验证。
+- 邮件先写入 `emails` 表再发送，失败重试；未配置邮件时记为"未发送"。
+
+## 已定的预研项
+
+1. **PDF**：用 pdfkit 直接排版，不用 headless 浏览器，镜像不必带 Chromium。
+   中文字体用镜像内的文泉驿正黑，可用 `PDF_FONT` 替换。
+2. **CatalogHound 同步**：读取其 API（token 只需 `catalog.read`），单向镜像。文字、图片、
+   属性、规格、分类和基准价以 CatalogHound 为准；网址别名、起订量、可见性、报关信息
+   在 QuoteHound 维护。对方下架则隐藏；对方不可用时不改动任何商品。
