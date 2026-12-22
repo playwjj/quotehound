@@ -36,7 +36,8 @@ QuoteHound 做的是单据与状态：形式发票（PI）、付款计划、收�
 
 ## 和 CatalogHound / ChatHound 什么关系？
 同属 Hound 家族自托管电商工具。CatalogHound 管商品主数据，QuoteHound 可从它
-同步商品（也可独立维护）；ChatHound 客服 widget 可嵌入前台（规划中）。
+同步商品（也可独立维护）；ChatHound 客服窗口可嵌入前台，
+在“设置 → 在线客服”中配置，步骤见 [部署文档](deployment.md)。
 
 ## 部署需要什么？
 一台能跑 Docker 的服务器 + MariaDB（compose 自带）。单镜像，数据在自己手里。

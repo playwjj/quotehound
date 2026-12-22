@@ -32,6 +32,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - 商品目录：分类树、属性筛选、搜索、详情页（规格表、阶梯价或"询价"按钮）
 - 询价篮：MOQ 校验、交期与备注
 - 样品申请；WhatsApp 按钮（跳转聊天，无需 API 账号）
+- 在线客服：嵌入 [ChatHound](https://github.com/playwjj/chathound) 聊天窗口，客服可见客户的询价单号
 - 内容页（公司介绍、资质证书、工厂实拍、博客）做 SEO
 - 多语言（中/英起步）、URL 前缀、hreflang
 - SEO：SSR、sitemap、Product/Organization 结构化数据、meta 可编辑
@@ -135,8 +136,8 @@ HTTPS、邮件、备份、升级见 [docs/deployment.md](docs/deployment.md)。
 （版本号 tag + `latest`），并创建 GitHub Release，说明取自 `CHANGELOG.md` 中该版本的一节（必须存在）。镜像支持 amd64 与 arm64。
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 需配置仓库 secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。
@@ -145,7 +146,7 @@ lint、各 app build、测试，以及对 MariaDB 的迁移/种子冒烟测试�
 
 ## 路线图
 
-计划中的 v1、v1.x、v2 均已实现。未做：嵌入 ChatHound 客服窗口。见 [docs/plan.md](docs/plan.md)。
+计划中的 v1、v1.x、v2 均已实现。见 [docs/plan.md](docs/plan.md)。
 
 ## License
 

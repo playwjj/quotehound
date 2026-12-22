@@ -39,6 +39,8 @@ that does the whole loop:
   spec tables, tier pricing or "request a quote" button
 - Inquiry basket with MOQ validation, delivery terms and notes
 - Sample requests; WhatsApp button (opens a chat, no API account needed)
+- Live chat with [ChatHound](https://github.com/playwjj/chathound); agents see the
+  customer's inquiry numbers
 - Content pages (company profile, certificates, factory photos, blog) for SEO
 - Multi-language (zh/en first), URL-prefix locales, hreflang
 - SEO: SSR, sitemap, Product/Organization schema, editable meta
@@ -151,8 +153,8 @@ builds and pushes the Docker image to
 section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
@@ -161,8 +163,7 @@ migration/seed smoke test against MariaDB on every push/PR to `main`.
 
 ## Roadmap
 
-v1, v1.x and v2 of the plan are implemented. Open: embedding the ChatHound
-chat widget. See [docs/plan.md](docs/plan.md).
+v1, v1.x and v2 of the plan are implemented. See [docs/plan.md](docs/plan.md).
 
 ## License
 

@@ -6,6 +6,14 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+- ChatHound live chat on the storefront (Settings, Live chat). Agents see the
+  numbers and status of the customer's inquiries; approved customers can be
+  verified with `CHATHOUND_IDENTITY_SECRET`. Signing out clears the chat from
+  the browser.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

@@ -152,6 +152,11 @@ export interface SiteSettings {
   contactPhone: string;
   /** International number for the WhatsApp buttons; empty hides them. */
   whatsapp: string;
+  /** ChatHound address and website-chat channel key; both are needed to show the chat. */
+  chatUrl: string;
+  chatChannel: string;
+  /** Key of the ChatHound customer attribute that receives inquiry numbers; empty sends none. */
+  chatField: string;
   /** Merchant inbox for inquiry and payment notifications. */
   notifyEmail: string;
   logoMediaId: number | null;
@@ -188,6 +193,7 @@ export interface PublicSite {
   contactEmail: string;
   contactPhone: string;
   whatsapp: string;
+  chat: { url: string; channel: string } | null;
   logo: MediaRef | null;
   themeColor: string;
   locales: Locale[];
@@ -198,6 +204,20 @@ export interface PublicSite {
   nav: Array<{ label: string; url: string }>;
   banners: Array<{ image: MediaRef | null; title: string; text: string; url: string }>;
   certificates: Array<{ image: MediaRef; title: string }>;
+}
+
+/** Passed to the ChatHound widget's `identify`; signed only for approved customers. */
+export interface ChatIdentity {
+  email?: string;
+  name?: string;
+  expires?: number;
+  identifierHash?: string;
+  customAttributes?: Record<string, string>;
+}
+export interface ChatCheck {
+  storeName: string;
+  /** null: no field configured. */
+  fieldFound: boolean | null;
 }
 
 export interface CustomerProfile {

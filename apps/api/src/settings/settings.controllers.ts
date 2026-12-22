@@ -14,7 +14,7 @@ import { asLocale, escapeLike, parseJson } from '../common/util';
 import { DB, type Db, type Executor } from '../db/database';
 import { MailService } from '../mail/mail.service';
 import { MediaService } from '../media/media.service';
-import { SettingsService } from './settings.service';
+import { chatChannel, chatField, chatUrl, SettingsService } from './settings.service';
 
 const timezone = z.string().refine((tz) => {
   try {
@@ -33,6 +33,9 @@ const SettingsBody = z
     contactEmail: z.union([z.literal(''), f.email]),
     contactPhone: z.string().trim().max(64),
     whatsapp: z.string().trim().max(32).refine((v) => !v || whatsappUrl(v, ''), 'needs the country code, e.g. +86 138 0000 0000'),
+    chatUrl,
+    chatChannel,
+    chatField,
     notifyEmail: z.union([z.literal(''), f.email]),
     logoMediaId: f.id.nullable(),
     themeColor: z.string().regex(/^#[0-9a-f]{6}$/i, 'must look like #0f4c81'),
@@ -104,6 +107,7 @@ export class SiteController {
       contactEmail: s.contactEmail,
       contactPhone: s.contactPhone,
       whatsapp: s.whatsapp,
+      chat: s.chatUrl && s.chatChannel ? { url: s.chatUrl, channel: s.chatChannel } : null,
       logo: refs.get(s.logoMediaId ?? 0) ?? null,
       themeColor: s.themeColor,
       locales: s.locales,
@@ -221,7 +225,7 @@ export class AdminSettingsController {
 
   @Get('settings')
   async get() {
-    return { settings: await this.settings.site(), mailProvider: this.mail.provider, catalogHound: !!process.env.CATALOGHOUND_URL, ai: !!process.env.ANTHROPIC_API_KEY, imap: !!process.env.IMAP_URL };
+    return { settings: await this.settings.site(), mailProvider: this.mail.provider, catalogHound: !!process.env.CATALOGHOUND_URL, ai: !!process.env.ANTHROPIC_API_KEY, imap: !!process.env.IMAP_URL, chatIdentity: !!process.env.CHATHOUND_IDENTITY_SECRET };
   }
 
   @Put('settings')

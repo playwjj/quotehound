@@ -9,6 +9,7 @@ import { CatalogController } from './catalog/catalog.controller';
 import { CatalogService } from './catalog/catalog.service';
 import { RateLimiter } from './common/http';
 import { AdminContentController, ContentController } from './content/content.controllers';
+import { AdminChatController, ChatController } from './chat/chat.controller';
 import { AccountController, AdminCustomersController, CustomerAuthController } from './customers/customers.controllers';
 import { createDb, DB, type Db } from './db/database';
 import { DashboardController } from './dashboard/dashboard.controller';
@@ -35,6 +36,7 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
     HealthController, SiteController, CatalogController, ContentController, BuyerQuotesController, CustomerAuthController, AccountController,
     AdminAuthController, AdminSettingsController, AdminCatalogController, PriceListsController, AdminQuotesController, InvoicesController,
     AdminCustomersController, AdminContentController, MediaController, CatalogHoundController, AiController, InboundController, DashboardController,
+    ChatController, AdminChatController,
   ],
   providers: [
     { provide: DB, useFactory: () => createDb() },

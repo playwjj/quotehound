@@ -1,7 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import { STANDARD_TIER, type SiteSettings } from '@quotehound/shared';
 import { parseJson } from '../common/util';
 import { DB, type Db } from '../db/database';
+
+/** Address of the ChatHound server, kept without a trailing slash; empty = no chat. */
+export const chatUrl = z.string().trim().max(300).refine((v) => {
+  if (!v) return true;
+  const u = URL.canParse(v) ? new URL(v) : null;
+  return !!u && /^https?:$/.test(u.protocol) && u.pathname === '/' && !u.search && !u.hash && !u.username;
+}, 'must be the address only, e.g. https://help.example.com').transform((v) => v && new URL(v).origin);
+export const chatChannel = z.string().trim().max(100).regex(/^[\w-]*$/, 'is the wg_… key of the channel');
+export const chatField = z.string().trim().max(64).regex(/^[\w-]*$/, 'is the key of a ChatHound attribute');
 
 export const DEFAULT_SETTINGS: SiteSettings = {
   siteName: 'QuoteHound',
@@ -10,6 +20,9 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   contactEmail: '',
   contactPhone: '',
   whatsapp: '',
+  chatUrl: '',
+  chatChannel: '',
+  chatField: '',
   notifyEmail: '',
   logoMediaId: null,
   themeColor: '#0f4c81',

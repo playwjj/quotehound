@@ -7,6 +7,7 @@ const api = useApi();
 const errorText = useErrorText();
 const { money, date } = useFormat();
 const me = useMe();
+const site = useSite();
 const basket = useBasket();
 if (!me.value) await navigateTo(localePath('/account/login'));
 const { data: quotes } = await useAsyncData('my-quotes', async () => (me.value ? await api<Page<QuoteSummary>>('/api/account/quotes', { query: { page: route.query.page } }) : { data: [], page: 1, pageSize: 20, total: 0 }), { watch: [() => route.query.page] });
@@ -29,6 +30,14 @@ async function save(kind: 'profile' | 'password') {
 }
 async function signOut() {
   await api('/api/auth/logout', { method: 'POST' });
+  if (site.value?.chat) {
+    // The chat keeps the customer and their messages in this browser: the next person must not find them.
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('chathound:')).forEach((k) => localStorage.removeItem(k));
+    } catch { /* storage blocked: nothing was kept */ }
+    location.assign(localePath('/'));
+    return;
+  }
   me.value = null;
   clearNuxtData();
   await navigateTo(localePath('/'));

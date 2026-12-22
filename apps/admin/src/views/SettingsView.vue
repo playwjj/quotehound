@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MediaRef, PublicSite, SiteSettings } from '@quotehound/shared';
+import type { ChatCheck, MediaRef, PublicSite, SiteSettings } from '@quotehound/shared';
 import { ElMessageBox } from 'element-plus';
 import { onUnmounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -11,7 +11,7 @@ import { currencies, ROLE, time } from '../labels';
 const tab = ref(String(useRoute().query.tab ?? 'site'));
 const s = ref<SiteSettings | null>(null);
 const mailProvider = ref<string | null>(null);
-const features = ref({ ai: false, imap: false });
+const features = ref({ ai: false, imap: false, chatIdentity: false });
 const busy = ref(false);
 /** Images shown by the pickers, matched to the ids stored in settings. */
 const logo = ref<MediaRef[]>([]);
@@ -20,7 +20,7 @@ const certificateImages = ref<MediaRef[][]>([]);
 const zones = Intl.supportedValuesOf('timeZone').concat('UTC');
 
 void attempt(async () => {
-  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null; ai: boolean; imap: boolean }>('/settings');
+  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null; ai: boolean; imap: boolean; chatIdentity: boolean }>('/settings');
   const site = (await (await fetch('/api/site')).json()) as PublicSite;
   logo.value = site.logo ? [site.logo] : [];
   bannerImages.value = site.banners.map((b) => (b.image ? [b.image] : []));
@@ -43,6 +43,13 @@ async function save() {
   }, '设置已保存');
   busy.value = false;
 }
+
+const chat = ref<ChatCheck | null>(null);
+const checkChat = () => {
+  chat.value = null;
+  const { chatUrl, chatChannel, chatField } = s.value!;
+  return attempt(async () => (chat.value = await api.post<ChatCheck>('/chat/check', { chatUrl, chatChannel, chatField })));
+};
 
 // ---- mail, admins, CatalogHound
 interface MailRow { id: number; recipient: string; subject: string; status: string; error: string | null; createdAt: string }
@@ -151,6 +158,20 @@ const removeAdmin = async (a: { id: number; email: string }) => {
           <el-button link type="danger" @click="s.bankAccounts.splice(i, 1)">删除此账户</el-button>
         </el-form>
         <el-button @click="s.bankAccounts.push({ label: '', currency: s.currency, beneficiary: s.companyName, bankName: '', accountNumber: '', swift: '', bankAddress: '' })">添加账户</el-button>
+      </el-tab-pane>
+      <el-tab-pane name="chat" label="在线客服">
+        <el-form label-position="top" class="panel">
+          <p class="muted" style="margin-top: 0">在前台显示 ChatHound 聊天窗口。前两项来自 ChatHound“渠道 → 网站聊天”的安装代码，留空则不显示。</p>
+          <div class="grid2">
+            <el-form-item label="ChatHound 地址"><el-input v-model="s.chatUrl" placeholder="https://help.example.com" /></el-form-item>
+            <el-form-item label="渠道 key"><el-input v-model="s.chatChannel" placeholder="wg_…" /></el-form-item>
+            <el-form-item label="接收询价单号的属性 key（可选）"><el-input v-model="s.chatField" placeholder="inquiries" /></el-form-item>
+          </div>
+          <p class="muted">要让客服看到客户的询价单号和状态，请先在 ChatHound“自定义属性”中新建一个文本类客户属性，并允许访客填写，再把它的 key 填在上面。内容经客户浏览器传递，客户可以改动，谈价前请在本系统核对。</p>
+          <p>已登录客户的身份验证：{{ features.chatIdentity ? '已启用，仅对审核通过的客户生效' : '未启用（CHATHOUND_IDENTITY_SECRET），客服看到的邮箱均为未验证' }}</p>
+          <el-button :disabled="!s.chatUrl || !s.chatChannel" @click="checkChat">检测连接</el-button>
+          <el-alert v-if="chat" :type="chat.fieldFound === false ? 'warning' : 'success'" :closable="false" style="margin-top: 12px" :title="chat.fieldFound === false ? `已连接“${chat.storeName}”，但没有找到可由访客填写的属性“${s.chatField}”。客户的身份信息会因此传不过去，请先创建该属性或清空此项。` : `已连接“${chat.storeName}”，保存后生效。`" />
+        </el-form>
       </el-tab-pane>
       <el-tab-pane name="mail" label="邮件与 AI">
         <section class="panel">
