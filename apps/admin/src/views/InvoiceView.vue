@@ -65,7 +65,7 @@ const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === 
         <el-table-column :label="tr('已付')" align="right"><template #default="{ row }">{{ formatMoney(row.paid, invoice!.currency) }}</template></el-table-column>
         <el-table-column :label="tr('到期日')"><template #default="{ row }">{{ row.dueDate ?? '—' }}</template></el-table-column>
         <el-table-column :label="tr('状态')"><template #default="{ row }"><el-tag :type="PAYMENT[row.status]![1]">{{ PAYMENT[row.status]![0] }}</el-tag> <el-tag v-if="row.overdue" type="danger">{{ tr('逾期') }}</el-tag></template></el-table-column>
-        <el-table-column width="110"><template #default="{ row }"><el-button v-if="can('finance') && invoice!.status === 'issued' && row.status !== 'paid'" size="small" type="primary" @click="openPay(row)">{{ tr('登记收款') }}</el-button></template></el-table-column>
+        <el-table-column width="140"><template #default="{ row }"><el-button v-if="can('finance') && invoice!.status === 'issued' && row.status !== 'paid'" size="small" type="primary" @click="openPay(row)">{{ tr('登记收款') }}</el-button></template></el-table-column>
       </el-table>
     </section>
     <section v-if="invoice.payments.length" class="panel">
@@ -77,7 +77,7 @@ const termLabel = (termId: number) => invoice.value?.terms.find((t) => t.id === 
         <el-table-column prop="reference" :label="tr('流水号')" />
         <el-table-column prop="note" :label="tr('备注')" />
         <el-table-column :label="tr('凭证')" width="70"><template #default="{ row }"><a v-if="row.attachmentId" :href="`/api/admin/attachments/${row.attachmentId}`" target="_blank">{{ tr('查看') }}</a></template></el-table-column>
-        <el-table-column width="70"><template #default="{ row }"><el-button v-if="can('finance') && invoice!.status === 'issued'" link type="danger" @click="removePayment(row.id)">{{ tr('删除') }}</el-button></template></el-table-column>
+        <el-table-column width="80"><template #default="{ row }"><el-button v-if="can('finance') && invoice!.status === 'issued'" link type="danger" @click="removePayment(row.id)">{{ tr('删除') }}</el-button></template></el-table-column>
       </el-table>
     </section>
 

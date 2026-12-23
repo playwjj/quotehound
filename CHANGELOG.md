@@ -4,6 +4,12 @@ All notable changes to QuoteHound will be documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/);
 versioning follows SemVer once releases start.
 
+## [Unreleased]
+
+### Fixed
+- English admin: "Record payment" and "Delete" are no longer cut off in the
+  tables of invoices and quotations.
+
 ## [0.6.2] - 2026-12-23
 
 ### Added

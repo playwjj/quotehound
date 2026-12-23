@@ -317,7 +317,7 @@ onBeforeRouteLeave(async () => {
         <el-table-column :label="tr('行折扣')" width="100" align="right"><template #default="{ row }"><el-input v-if="editing" v-model="row.discount" size="small" inputmode="decimal" placeholder="0" :aria-label="tr('行折扣金额')" /><template v-else>{{ row.discount || '—' }}</template></template></el-table-column>
         <el-table-column :label="tr('税率 %')" width="80" align="right"><template #default="{ row }"><el-input v-if="editing" v-model="row.taxRate" size="small" inputmode="decimal" :aria-label="tr('税率')" /><template v-else>{{ row.taxRate }}</template></template></el-table-column>
         <el-table-column :label="tr('金额')" width="120" align="right"><template #default="{ row, $index }">{{ row.unitPrice && totals.value ? formatAmount(totals.value.lines[$index]?.amount, form.currency) : '—' }}</template></el-table-column>
-        <el-table-column v-if="editing" width="60"><template #default="{ $index }"><el-button link type="danger" :disabled="form.lines.length === 1" @click="form.lines.splice($index, 1)">{{ tr('删除') }}</el-button></template></el-table-column>
+        <el-table-column v-if="editing" width="80"><template #default="{ $index }"><el-button link type="danger" :disabled="form.lines.length === 1" @click="form.lines.splice($index, 1)">{{ tr('删除') }}</el-button></template></el-table-column>
       </el-table>
       <div v-if="editing" class="toolbar" style="margin-top: 12px"><ProductSelect @pick="addProduct" /><el-button @click="addBlank">{{ tr('添加自定义行') }}</el-button></div>
 
@@ -449,7 +449,7 @@ onBeforeRouteLeave(async () => {
         <el-table-column :label="tr('数值')" width="110"><template #default="{ row }"><el-input v-if="row.kind !== 'balance'" v-model="row.value" size="small" inputmode="decimal" /></template></el-table-column>
         <el-table-column :label="tr('到期日')" width="160"><template #default="{ row }"><el-date-picker v-model="row.dueDate" size="small" value-format="YYYY-MM-DD" :placeholder="tr('可不填')" style="width: 100%" /></template></el-table-column>
         <el-table-column :label="tr('应付')" width="110" align="right"><template #default="{ $index }">{{ termPreview.amounts ? formatAmount(termPreview.amounts[$index], quote!.currency) : '—' }}</template></el-table-column>
-        <el-table-column width="60"><template #default="{ $index }"><el-button link type="danger" :disabled="pi.terms.length === 1" @click="pi.terms.splice($index, 1)">{{ tr('删除') }}</el-button></template></el-table-column>
+        <el-table-column width="80"><template #default="{ $index }"><el-button link type="danger" :disabled="pi.terms.length === 1" @click="pi.terms.splice($index, 1)">{{ tr('删除') }}</el-button></template></el-table-column>
       </el-table>
       <el-button size="small" style="margin: 8px 0" @click="pi.terms.push({ label: '', kind: 'percent', value: '', dueDate: '' })">{{ tr('添加一期') }}</el-button>
       <p v-if="pi.terms.some((t) => !t.dueDate)" class="muted" style="margin: 4px 0">{{ tr('没有到期日的款项不会发送到期和逾期提醒。') }}</p>
