@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-23
+
 ### Fixed
 - English admin: "Record payment" and "Delete" are no longer cut off in the
   tables of invoices and quotations.
