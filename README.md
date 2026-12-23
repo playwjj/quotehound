@@ -11,6 +11,17 @@ for wholesale operations management**.
 > Status: everything under "Features" works. [CHANGELOG.md](CHANGELOG.md) says
 > what is released and what is new on `main`.
 
+## Screenshots
+
+![Storefront](docs/assets/screenshots/en/storefront.png)
+
+| ![Product page with quantity prices](docs/assets/screenshots/en/product.png)<br>Product page with quantity prices | ![The buyer's quotation: accept, propose changes or decline](docs/assets/screenshots/en/buyer-quote.png)<br>The buyer's quotation: accept, propose changes or decline |
+|---|---|
+| ![Pricing an inquiry in the admin](docs/assets/screenshots/en/admin-quote.png)<br>Pricing an inquiry in the admin | ![Proforma invoice with deposit and balance](docs/assets/screenshots/en/admin-invoice.png)<br>Proforma invoice with deposit and balance |
+| ![All inquiries and quotations](docs/assets/screenshots/en/admin-quotes.png)<br>All inquiries and quotations | ![Dashboard](docs/assets/screenshots/en/admin-dashboard.png)<br>Dashboard |
+
+The company, customers and figures shown are made up.
+
 ## Why
 
 QuoteHound is **not a marketplace**. Platforms like Alibaba or Made-in-China are

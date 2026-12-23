@@ -9,6 +9,17 @@
 
 > 状态：“功能”一节列出的都已可用。已发布的版本和 `main` 上的新内容见 [CHANGELOG.md](CHANGELOG.md)。
 
+## 截图
+
+![前台首页](docs/assets/screenshots/zh/storefront.png)
+
+| ![商品页与阶梯价](docs/assets/screenshots/zh/product.png)<br>商品页与阶梯价 | ![客户看到的报价单：接受、提出修改或拒绝](docs/assets/screenshots/zh/buyer-quote.png)<br>客户看到的报价单：接受、提出修改或拒绝 |
+|---|---|
+| ![后台逐行报价](docs/assets/screenshots/zh/admin-quote.png)<br>后台逐行报价 | ![形式发票：定金与尾款](docs/assets/screenshots/zh/admin-invoice.png)<br>形式发票：定金与尾款 |
+| ![询价与报价列表](docs/assets/screenshots/zh/admin-quotes.png)<br>询价与报价列表 | ![经营看板](docs/assets/screenshots/zh/admin-dashboard.png)<br>经营看板 |
+
+图中的公司、客户和数据均为虚构。
+
 ## 为什么做
 
 QuoteHound **不是市面上的 B2B 平台**。阿里国际站、中国制造网那类是多卖家
