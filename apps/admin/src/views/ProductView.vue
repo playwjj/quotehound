@@ -122,7 +122,7 @@ async function remove() {
             <el-form-item label="SKU"><el-input v-model="form.sku" :disabled="external" /></el-form-item>
             <el-form-item :label="tr('分类')"><el-select v-model="form.categoryId" clearable :disabled="external"><el-option v-for="c in tree" :key="c.id" :value="c.id" :label="c.label" /></el-select></el-form-item>
           </div>
-          <div class="grid2">
+          <div class="grid2 wide">
             <el-form-item :label="tr('描述（英文/默认，支持 Markdown）')"><el-input v-model="form.description" type="textarea" :rows="8" :disabled="external" /></el-form-item>
             <el-form-item :label="tr('描述（中文）')"><el-input v-model="form.zh.description" type="textarea" :rows="8" :disabled="external" /></el-form-item>
           </div>

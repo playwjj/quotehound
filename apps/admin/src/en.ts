@@ -178,7 +178,6 @@ export const EN: Record<string, string> = {
   '后移': 'Move right',
   '上传图片': 'Upload image',
   '从图库选择': 'Choose from library',
-  '上传中…': 'Uploading…',
   '图库': 'Library',
   '图库是空的，请先上传图片': 'The library is empty; upload an image first',
   '图片 {0}': 'Image {0}',

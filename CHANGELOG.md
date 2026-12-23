@@ -9,6 +9,8 @@ versioning follows SemVer once releases start.
 ### Fixed
 - English admin: "Record payment" and "Delete" are no longer cut off in the
   tables of invoices and quotations.
+- Admin layout: the links at the bottom of the sidebar no longer wrap unevenly,
+  and form fields stay in line when a label takes two lines.
 
 ## [0.6.2] - 2026-12-23
 

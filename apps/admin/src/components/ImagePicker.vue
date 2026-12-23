@@ -9,21 +9,22 @@ const props = defineProps<{ single?: boolean; disabled?: boolean }>();
 const open = ref(false);
 const library = ref<Page<MediaRef> | null>(null);
 const uploading = ref(false);
+const input = ref<HTMLInputElement>();
 
 const add = (m: MediaRef) => {
   if (props.single) model.value = [m];
   else if (!model.value.some((x) => x.id === m.id)) model.value = [...model.value, m];
 };
 async function upload(e: Event) {
-  const input = e.target as HTMLInputElement;
+  const el = e.target as HTMLInputElement;
   uploading.value = true;
-  for (const file of input.files ?? []) {
+  for (const file of el.files ?? []) {
     const form = new FormData();
     form.append('file', file);
     await attempt(async () => add(await api.post<MediaRef>('/media', form)));
   }
   uploading.value = false;
-  input.value = '';
+  el.value = '';
 }
 const browse = (page = 1) => attempt(async () => {
   library.value = await api.get<Page<MediaRef>>('/media', { page, pageSize: 24 });
@@ -42,7 +43,7 @@ const move = (i: number, by: number) => {
 
 <template>
   <div>
-    <div style="display: flex; flex-wrap: wrap; gap: 10px">
+    <div v-if="model.length" style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px">
       <figure v-for="(m, i) in model" :key="m.id" style="margin: 0; width: 96px">
         <img :src="m.url" :alt="m.alt" style="width: 96px; height: 96px; object-fit: cover; border: 1px solid #e2e8f0; border-radius: 4px" />
         <figcaption v-if="!disabled" style="display: flex; justify-content: space-between">
@@ -52,10 +53,10 @@ const move = (i: number, by: number) => {
         </figcaption>
       </figure>
     </div>
-    <div v-if="!disabled" style="margin-top: 8px; display: flex; gap: 10px; align-items: center">
-      <input type="file" accept="image/*" :multiple="!single" :disabled="uploading" :aria-label="tr('上传图片')" @change="upload" />
+    <div v-if="!disabled" style="display: flex; align-items: center">
+      <input ref="input" type="file" accept="image/*" hidden :multiple="!single" :aria-label="tr('上传图片')" @change="upload" />
+      <el-button size="small" :loading="uploading" @click="input?.click()">{{ tr('上传图片') }}</el-button>
       <el-button size="small" @click="browse()">{{ tr('从图库选择') }}</el-button>
-      <span v-if="uploading" class="muted">{{ tr('上传中…') }}</span>
     </div>
     <el-dialog v-model="open" :title="tr('图库')" width="720px" append-to-body>
       <el-empty v-if="!library?.data.length" :description="tr('图库是空的，请先上传图片')" />

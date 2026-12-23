@@ -32,10 +32,15 @@ const signOut = () => attempt(async () => {
       <el-menu :default-active="active" router style="border-right: 0">
         <el-menu-item v-for="item in menu" :key="item.path" :index="item.path">{{ item.label }}</el-menu-item>
       </el-menu>
-      <div class="muted" style="padding: 20px">
-        <router-link to="/account">{{ session.admin?.name }}</router-link><br />
-        <el-button link type="primary" @click="switchLang">{{ lang === 'zh' ? 'English' : '中文' }}</el-button> ·
-        <a :href="shopUrl" target="_blank">{{ tr('查看前台') }}</a> · <el-button link type="primary" @click="signOut">{{ tr('退出') }}</el-button>
+      <div class="side-foot">
+        <div>
+          <router-link class="side-name" to="/account" :title="session.admin?.name">{{ session.admin?.name }}</router-link>
+          <el-button link type="primary" @click="signOut">{{ tr('退出') }}</el-button>
+        </div>
+        <div>
+          <a :href="shopUrl" target="_blank">{{ tr('查看前台') }}</a>
+          <el-button link type="primary" @click="switchLang">{{ lang === 'zh' ? 'English' : '中文' }}</el-button>
+        </div>
       </div>
     </el-aside>
     <el-main><router-view :key="route.path" /></el-main>

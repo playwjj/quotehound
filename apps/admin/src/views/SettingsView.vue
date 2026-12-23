@@ -128,7 +128,7 @@ const removeAdmin = async (a: { id: number; email: string }) => {
         <section class="panel">
           <h2>{{ tr('首页横幅') }} <span class="muted">{{ tr('第一条为首屏主视觉') }}</span></h2>
           <div v-for="(b, i) in s.banners" :key="i" style="border-bottom: 1px solid #e2e8f0; margin-bottom: 12px; padding-bottom: 12px">
-            <div class="grid2"><el-form-item :label="tr('标题')" label-position="top"><LocalText v-model="b.title" /></el-form-item><el-form-item :label="tr('文字')" label-position="top"><LocalText v-model="b.text" /></el-form-item></div>
+            <div class="grid2 wide"><el-form-item :label="tr('标题')" label-position="top"><LocalText v-model="b.title" /></el-form-item><el-form-item :label="tr('文字')" label-position="top"><LocalText v-model="b.text" /></el-form-item></div>
             <el-form-item :label="tr('链接')"><el-input v-model="b.url" placeholder="/products" style="width: 260px" /></el-form-item>
             <ImagePicker :model-value="bannerImages[i] ?? []" single @update:model-value="bannerImages[i] = $event" />
             <el-button link type="danger" @click="s.banners.splice(i, 1); bannerImages.splice(i, 1)">{{ tr('删除横幅') }}</el-button>
