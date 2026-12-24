@@ -6,6 +6,21 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+### Added
+- More reasons to follow up: the customer has not opened the quotation, the
+  quotation is about to expire, no feedback after a sample arrived. The days are
+  set under Settings > Prices & reminders.
+- The follow-up list names the reason for each quotation.
+- Optionally, customers get an email before their quotation expires, once per
+  version. Off by default.
+
+### Changed
+- Staff get at most one follow-up email a day, at an hour you choose (9:00 by
+  default), and only when there is something new. It includes payments due soon and
+  overdue, which used to be one email each. Payment reminders to customers are
+  unchanged.
+- The database cannot be moved back to 0.7; make a backup before updating.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

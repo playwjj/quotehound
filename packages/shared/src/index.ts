@@ -183,6 +183,16 @@ export interface SiteSettings {
   pendingReminderDays: number;
   /** Remind the merchant of quotations not answered after this many days; 0 = never. */
   quotedReminderDays: number;
+  /** The same for quotations the customer has not even opened; 0 = treat them like the others. */
+  unopenedReminderDays: number;
+  /** Days before a quotation expires; 0 = never. */
+  expiringReminderDays: number;
+  /** Days after a sample arrived, or was shipped if no arrival date is known; 0 = never. */
+  sampleReminderDays: number;
+  /** Also write to the customer when a quotation is about to expire. */
+  expiryMailCustomer: boolean;
+  /** Hour of the day, in the site's time zone, from which the daily follow-up mail is sent. */
+  digestHour: number;
   /** Days to keep sent mails and handled email inquiries; 0 = forever. */
   mailRetentionDays: number;
   auditRetentionDays: number;
@@ -414,6 +424,15 @@ export interface AdminQuoteSummary extends QuoteSummary {
   /** Visits of the buyer since the current revision was sent. */
   viewCount: number;
   lastViewedAt: string | null;
+  /** Why it needs attention, most urgent first; empty when it does not. */
+  followUps: FollowUp[];
+}
+
+export type FollowUpReason = 'overdue' | 'counter' | 'pending' | 'date' | 'expiring' | 'ship_late' | 'unanswered' | 'unopened' | 'sample' | 'due';
+export interface FollowUp {
+  reason: FollowUpReason;
+  /** A date, the merchant's note, or the payment. */
+  detail: string | null;
 }
 
 /** A sample order of the same buyer whose fee may be credited. */

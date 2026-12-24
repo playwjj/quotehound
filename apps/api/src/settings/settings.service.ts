@@ -43,6 +43,11 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   reminderDays: 3,
   pendingReminderDays: 1,
   quotedReminderDays: 3,
+  unopenedReminderDays: 2,
+  expiringReminderDays: 3,
+  sampleReminderDays: 7,
+  expiryMailCustomer: false,
+  digestHour: 9,
   mailRetentionDays: 0,
   auditRetentionDays: 0,
 };

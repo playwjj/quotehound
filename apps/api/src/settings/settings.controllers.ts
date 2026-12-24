@@ -75,6 +75,11 @@ const SettingsBody = z
     reminderDays: z.number().int().min(0).max(60),
     pendingReminderDays: z.number().int().min(0).max(60),
     quotedReminderDays: z.number().int().min(0).max(60),
+    unopenedReminderDays: z.number().int().min(0).max(60),
+    expiringReminderDays: z.number().int().min(0).max(60),
+    sampleReminderDays: z.number().int().min(0).max(180),
+    expiryMailCustomer: z.boolean(),
+    digestHour: z.number().int().min(0).max(23),
     mailRetentionDays: retention,
     auditRetentionDays: retention,
   })

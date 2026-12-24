@@ -36,7 +36,7 @@ await step('buyer proposes a price and quantity', async () => {
   await s.getByRole('heading', { name: 'Your proposal' }).waitFor(); await s.getByRole('button', { name: 'Change your proposal' }).waitFor(); await shot(s, '03-sent');
 });
 await step('admin sees the offer and the visit', async () => {
-  await a.goto(`${ADMIN}/quotes?view=followup`); await ready(a); await a.locator('.el-table').getByText('客户还价').waitFor(); await a.getByText('已看 1 次').waitFor(); await shot(a, '10-list');
+  await a.goto(`${ADMIN}/quotes?view=followup`); await ready(a); await a.locator('.el-table').getByText('客户还价，待回复').waitFor(); await a.getByText('已看 1 次').waitFor(); await shot(a, '10-list');
   await a.goto(`${ADMIN}/quotes/${id}`); await ready(a); await a.getByText('本版已查看 1 次').waitFor(); await a.getByRole('heading', { name: '客户还价' }).waitFor(); await shot(a, '11-offer');
 });
 await step('admin adopts it and sends version 2', async () => {

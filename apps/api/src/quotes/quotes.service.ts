@@ -16,6 +16,7 @@ import { MailService } from '../mail/mail.service';
 import { buyerText, layout } from '../mail/templates';
 import { priceAt, priceKey, PricingService } from '../pricing/pricing.service';
 import { SettingsService } from '../settings/settings.service';
+import { FollowUpsService } from './follow-ups.service';
 
 type QuoteRow = Selectable<QuoteRequestsTable>;
 /** As stored; counts only while the quotation is still at `revision`. */
@@ -98,6 +99,7 @@ export class QuotesService {
     private readonly settings: SettingsService,
     private readonly invoices: InvoicesService,
     private readonly mail: MailService,
+    private readonly followUps: FollowUpsService,
   ) {}
 
   // ---------------------------------------------------------------- inquiry
@@ -392,7 +394,7 @@ export class QuotesService {
     let query = this.db.selectFrom('quote_requests as q');
     if (q.status) query = query.where('q.status', '=', q.status);
     if (q.kind) query = query.where('q.kind', '=', q.kind);
-    if (q.view === 'followup') query = query.where(await this.needsFollowUp());
+    if (q.view === 'followup') query = query.where(await this.followUps.filter());
     if (q.view === 'orders') query = query.where(openOrder);
     // A copy is the merchant's own preparation until it is sent.
     if (q.sentOnly) query = query.where((eb) => eb.or([eb('q.copied_from_id', 'is', null), eb('q.revision', '>', 0)]));
@@ -411,6 +413,7 @@ export class QuotesService {
         .execute(),
       query.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
     ]);
+    const reasons = await this.followUps.reasons(rows.map((r) => r.id));
     const invoices = (await this.invoices.forQuotes(rows.map((r) => r.id))).filter((i) => i.type === 'proforma' && i.status === 'issued');
     return {
       data: rows.map((r) => {
@@ -419,7 +422,7 @@ export class QuotesService {
           id: r.id, kind: r.kind, number: r.number, token: r.access_token, status: r.status, createdAt: r.created_at.toISOString(), currency: r.currency, total: r.total_amount,
           lineCount: Number(r.n), validUntil: r.valid_until, paymentStatus: pi?.paymentStatus ?? null, overdue: pi?.overdue ?? false,
           email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on, stage: r.status === 'accepted' ? r.stage : null, countered: isOpen(this.offer(r)),
-          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count, lastViewedAt: r.last_viewed_at?.toISOString() ?? null,
+          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count, lastViewedAt: r.last_viewed_at?.toISOString() ?? null, followUps: reasons.get(r.id) ?? [],
         };
       }),
       page: q.page, pageSize: q.pageSize, total: Number(count.n),
@@ -429,7 +432,7 @@ export class QuotesService {
   async statusCounts(): Promise<Record<string, number>> {
     await this.expireDue();
     const rows = await this.db.selectFrom('quote_requests').select('status').select((eb) => eb.fn.countAll<number>().as('n')).groupBy('status').execute();
-    const followup = await this.db.selectFrom('quote_requests as q').select((eb) => eb.fn.countAll<number>().as('n')).where(await this.needsFollowUp()).executeTakeFirstOrThrow();
+    const followup = await this.db.selectFrom('quote_requests as q').select((eb) => eb.fn.countAll<number>().as('n')).where(await this.followUps.filter()).executeTakeFirstOrThrow();
     const orders = await this.db.selectFrom('quote_requests as q').select((eb) => eb.fn.countAll<number>().as('n')).where(openOrder).executeTakeFirstOrThrow();
     return { ...Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])), followup: Number(followup.n), orders: Number(orders.n) };
   }
@@ -439,7 +442,7 @@ export class QuotesService {
     const list = await this.list({ page, pageSize, customerId, sentOnly: true });
     return {
       ...list,
-      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, lastViewedAt: _a, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
+      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, lastViewedAt: _a, followUps: _r, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
     };
   }
 
@@ -507,7 +510,7 @@ export class QuotesService {
         .updateTable('quote_requests')
         .set({
           ...header, subtotal_amount: totals.subtotal, tax_amount: totals.tax, sample_quote_id: input.sampleQuoteId, internal_note: input.internalNote,
-          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), reminded_quoted_at: null, counter_offer: null, counter_answer: null, counter_answered_at: null, ship_on: null, arrive_on: null, carrier: null, tracking_number: null, tracking_url: null, progress_at: null, reminded_ship_on: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
+          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), counter_offer: null, counter_answer: null, counter_answered_at: null, ship_on: null, arrive_on: null, carrier: null, tracking_number: null, tracking_url: null, progress_at: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
         })
         .where('id', '=', id)
         .execute();
@@ -567,85 +570,12 @@ export class QuotesService {
 
   // ------------------------------------------------------------- follow-ups
 
-  private async dueRules() {
-    const site = await this.settings.site();
-    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
-    return {
-      now: today(site.timezone),
-      pending: site.pendingReminderDays ? ago(site.pendingReminderDays) : null,
-      quoted: site.quotedReminderDays ? ago(site.quotedReminderDays) : null,
-    };
-  }
-
-  /** Not quoted in time, not answered in time, a date the merchant set, or an overdue payment. Alias `q`. */
-  private async needsFollowUp() {
-    const { now, pending, quoted } = await this.dueRules();
-    // A callback, because Kysely expressions cannot be returned from async functions.
-    return () => sql<boolean>`(
-      ${pending ? sql`(q.status = 'pending' AND q.created_at <= ${pending}) OR` : sql``}
-      ${quoted ? sql`(q.status = 'quoted' AND COALESCE(q.counter_answered_at, q.quoted_at) <= ${quoted}) OR` : sql``}
-      (q.status = 'quoted' AND q.counter_offer IS NOT NULL AND q.counter_answered_at IS NULL)
-      OR (q.status = 'accepted' AND q.ship_on < ${now} AND COALESCE(q.stage, 'production') = 'production')
-      OR q.follow_up_on <= ${now}
-      OR EXISTS (
-        SELECT 1 FROM invoices i JOIN payment_terms t ON t.invoice_id = i.id
-        WHERE i.quote_request_id = q.id AND i.status = 'issued' AND t.status <> 'paid' AND t.due_date < ${now}
-      ))`;
-  }
-
   async setFollowUp(id: number, on: string | null, note: string | null): Promise<void> {
     await this.row(id);
-    await this.db.updateTable('quote_requests').set({ follow_up_on: on, follow_up_note: note, reminded_follow_up_on: null }).where('id', '=', id).execute();
-  }
-
-  /** One mail listing everything newly due; overdue payments have their own reminder. */
-  async sendFollowUps(): Promise<number> {
-    await this.expireDue();
-    const site = await this.settings.site();
-    const { now, pending, quoted } = await this.dueRules();
-    const rows = await this.db
-      .selectFrom('quote_requests')
-      .selectAll()
-      .where((eb) =>
-        eb.or([
-          ...(pending ? [eb.and([eb('status', '=', 'pending'), eb('created_at', '<=', pending), eb('reminded_pending_at', 'is', null)])] : []),
-          ...(quoted ? [eb.and([eb('status', '=', 'quoted'), eb(eb.fn.coalesce('counter_answered_at', 'quoted_at'), '<=', quoted), eb('reminded_quoted_at', 'is', null)])] : []),
-          eb.and([eb('follow_up_on', '<=', now), eb('reminded_follow_up_on', 'is', null)]),
-          eb.and([eb('status', '=', 'accepted'), eb('ship_on', '<', now), eb('reminded_ship_on', 'is', null), eb.or([eb('stage', 'is', null), eb('stage', '=', 'production')])]),
-        ]),
-      )
-      .orderBy('id')
-      .limit(100)
-      .execute();
-    if (!rows.length) return 0;
-    const lines = rows.map((q): [string, string] => {
-      const why = q.follow_up_on && q.follow_up_on <= now && !q.reminded_follow_up_on
-        ? `跟进 / Follow up${q.follow_up_note ? `: ${q.follow_up_note}` : ''}`
-        : q.status === 'accepted' ? `计划 ${q.ship_on} 发货，尚未发货 / Planned to ship ${q.ship_on}, not shipped yet`
-        : q.status === 'pending' ? '尚未报价 / Not quoted yet' : isOpen(this.offer(q)) ? '客户已还价，待回复 / Counter-offer to answer' : '客户未回复 / No answer yet';
-      return [q.number, `${q.guest_company ?? q.guest_email ?? ''} · ${why}`];
-    });
-    const heading = `${rows.length} 张询价单需要跟进 / Quotations to follow up: ${rows.length}`;
     await this.db.transaction().execute(async (trx) => {
-      for (const q of rows) {
-        await trx
-          .updateTable('quote_requests')
-          .set({
-            ...(q.status === 'pending' && pending && q.created_at <= pending ? { reminded_pending_at: new Date() } : {}),
-            ...(q.status === 'quoted' && quoted && (q.counter_answered_at ?? q.quoted_at ?? new Date()) <= quoted ? { reminded_quoted_at: new Date() } : {}),
-            ...(q.status === 'accepted' && q.ship_on && q.ship_on < now && (!q.stage || q.stage === 'production') ? { reminded_ship_on: q.ship_on } : {}),
-            ...(q.follow_up_on && q.follow_up_on <= now ? { reminded_follow_up_on: q.follow_up_on } : {}),
-          })
-          .where('id', '=', q.id)
-          .execute();
-      }
-      await this.mail.queue(trx, {
-        to: site.notifyEmail,
-        subject: heading,
-        html: layout({ siteName: site.siteName, heading, paragraphs: [], rows: lines, button: { label: '查看 / Open', url: `${env.appUrl}/admin/quotes?view=followup` } }),
-      });
+      await trx.updateTable('quote_requests').set({ follow_up_on: on, follow_up_note: note }).where('id', '=', id).execute();
+      await this.followUps.forgetDate(trx, id);
     });
-    return rows.length;
   }
 
   async setInternalNote(id: number, note: string | null): Promise<void> {
@@ -702,7 +632,7 @@ export class QuotesService {
       if (q.status !== 'quoted' || !isOpen(offer)) throw new ConflictException('There is no counter-offer to answer');
       if (offer!.at !== at) throw new ConflictException('The customer sent a new offer in the meantime; reload the page');
       // Waiting for the buyer starts again from today.
-      await trx.updateTable('quote_requests').set({ counter_answer: note, counter_answered_at: new Date(), reminded_quoted_at: null }).where('id', '=', id).execute();
+      await trx.updateTable('quote_requests').set({ counter_answer: note, counter_answered_at: new Date() }).where('id', '=', id).execute();
       await addEvent(trx, id, 'merchant', 'counter_declined', note ? { reason: note } : undefined);
       const t = buyerText[asLocale(q.locale)];
       await this.mail.queue(trx, {
@@ -725,7 +655,7 @@ export class QuotesService {
       const changes = diff(q, next);
       noteChanges(changes);
       if (changes.length) {
-        await trx.updateTable('quote_requests').set({ ...next, progress_at: new Date(), ...(p.shipOn !== q.ship_on ? { reminded_ship_on: null } : {}) }).where('id', '=', id).execute();
+        await trx.updateTable('quote_requests').set({ ...next, progress_at: new Date() }).where('id', '=', id).execute();
         await addEvent(trx, id, 'merchant', 'progress', { stage: p.stage, notified: notify, changes });
       }
       if (!notify) return;

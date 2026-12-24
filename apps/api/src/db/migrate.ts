@@ -9,11 +9,12 @@ import * as accounts from './migrations/005_accounts';
 import * as negotiation from './migrations/006_negotiation';
 import * as orders from './migrations/007_orders';
 import * as customerHistory from './migrations/008_customer_history';
+import * as followUps from './migrations/009_follow_ups';
 
 export async function migrateToLatest(db: Db): Promise<void> {
   const migrator = new Migrator({
     db,
-    provider: { getMigrations: async () => ({ '001_initial': initial, '002_v1': v1, '003_v1x': v1x, '004_v2': v2, '005_accounts': accounts, '006_negotiation': negotiation, '007_orders': orders, '008_customer_history': customerHistory }) },
+    provider: { getMigrations: async () => ({ '001_initial': initial, '002_v1': v1, '003_v1x': v1x, '004_v2': v2, '005_accounts': accounts, '006_negotiation': negotiation, '007_orders': orders, '008_customer_history': customerHistory, '009_follow_ups': followUps }) },
   });
   const { error, results } = await migrator.migrateToLatest();
   for (const r of results ?? []) console.log(`${r.status}: ${r.migrationName}`);

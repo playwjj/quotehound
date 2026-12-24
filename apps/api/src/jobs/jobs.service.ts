@@ -3,6 +3,7 @@ import { Sessions } from '../auth/sessions';
 import { InboundService } from '../inbound/inbound.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { MailService } from '../mail/mail.service';
+import { FollowUpsService } from '../quotes/follow-ups.service';
 import { QuotesService } from '../quotes/quotes.service';
 import { SettingsService } from '../settings/settings.service';
 import { CatalogHoundSync } from '../sync/cataloghound.service';
@@ -18,6 +19,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   constructor(
     private readonly mail: MailService,
     private readonly quotes: QuotesService,
+    private readonly followUps: FollowUpsService,
     private readonly invoices: InvoicesService,
     private readonly sessions: Sessions,
     private readonly sync: CatalogHoundSync,
@@ -30,7 +32,10 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     this.every('mail', 10_000, () => this.mail.flush());
     this.every('expiry', 10 * MINUTE, () => this.quotes.expireDue());
     this.every('reminders', 30 * MINUTE, () => this.invoices.sendReminders());
-    this.every('followups', 30 * MINUTE, () => this.quotes.sendFollowUps());
+    this.every('followups', 10 * MINUTE, async () => {
+      await this.quotes.expireDue();
+      await this.followUps.runDaily();
+    });
     this.every('sessions', 360 * MINUTE, () => this.sessions.purgeExpired());
     this.every('retention', 360 * MINUTE, () => this.settings.purgeLogs());
     if (this.inbound.configured) this.every('inbound', Math.max(1, Number(process.env.IMAP_POLL_MINUTES) || 5) * MINUTE, () => this.inbound.poll());

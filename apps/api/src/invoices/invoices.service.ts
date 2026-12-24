@@ -370,6 +370,7 @@ export class InvoicesService {
   }
 
   /** One "due soon" and one "overdue" reminder per term, to buyer and merchant. */
+  /** To the buyer. Staff find the same payments in their daily mail. */
   async sendReminders(): Promise<number> {
     const site = await this.settings.site();
     const now = today(site.timezone);
@@ -399,12 +400,6 @@ export class InvoicesService {
           replyTo: site.contactEmail || site.notifyEmail,
           subject: `${heading} — ${site.siteName}`,
           html: layout({ siteName: site.siteName, heading, paragraphs: [t.dueBody], rows: [[t.term, term.label], [t.outstanding, outstanding], [t.dueDate, term.dueDate!]], button: { label: t.view, url: buyerUrl(q) } }),
-        });
-        const merchant = overdue ? `付款已逾期 / Payment overdue: ${inv.number}` : `付款即将到期 / Payment due soon: ${inv.number}`;
-        await this.mail.queue(trx, {
-          to: site.notifyEmail,
-          subject: merchant,
-          html: layout({ siteName: site.siteName, heading: merchant, paragraphs: [], rows: [['Customer', q.guest_company ?? q.guest_email ?? ''], ['Term', term.label], ['Outstanding', outstanding], ['Due', term.dueDate!]] }),
         });
         await addEvent(trx, q.id, 'system', overdue ? 'overdue_reminder' : 'due_reminder', { number: inv.number, term: term.label });
       });

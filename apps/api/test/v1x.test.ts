@@ -79,11 +79,10 @@ test('a free sample can be accepted but has nothing to invoice', async () => {
 });
 
 test('follow-ups list what waits too long and remind the merchant once', async () => {
-  const { QuotesService } = await import('../src/quotes/quotes.service');
-  const quotes = ctx.app.get(QuotesService);
-  await ctx.db.updateTable('quote_requests').set({ reminded_pending_at: null }).execute();
+  const { FollowUpsService } = await import('../src/quotes/follow-ups.service');
+  const followUps = ctx.app.get(FollowUpsService);
   assert.equal((await admin.ok('GET', '/api/admin/quotes?view=followup')).total, 0);
-  assert.equal(await quotes.sendFollowUps(), 0);
+  assert.equal(await followUps.sendDigest(), 0);
 
   const waiting = await open((await inquire()).number);
   const old = new Date(Date.now() - 5 * 86_400_000);
@@ -96,10 +95,10 @@ test('follow-ups list what waits too long and remind the merchant once', async (
   const list = await admin.ok('GET', '/api/admin/quotes?view=followup');
   assert.deepEqual(list.data.map((q: any) => q.id).sort(), [waiting.id, silent.id, dated.id].sort());
   assert.equal(list.counts.followup, 3);
-  assert.equal(await quotes.sendFollowUps(), 3);
+  assert.equal(await followUps.sendDigest(), 3);
   const mail = await ctx.db.selectFrom('emails').selectAll().orderBy('id', 'desc').limit(1).executeTakeFirstOrThrow();
   assert.ok(mail.recipient === 'boss@shop.test' && [waiting, silent, dated].every((q) => mail.html.includes(q.number)) && mail.html.includes('Call back'));
-  assert.equal(await quotes.sendFollowUps(), 0, 'once only');
+  assert.equal(await followUps.sendDigest(), 0, 'once only');
 
   await send(silent, '1.9');
   assert.equal((await admin.ok('GET', '/api/admin/quotes?view=followup')).total, 2, 'a new revision starts the clock again');

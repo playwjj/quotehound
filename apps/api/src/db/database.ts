@@ -169,9 +169,6 @@ export interface QuoteRequestsTable {
   quoted_at: Later<Date>;
   follow_up_on: Later<string>;
   follow_up_note: Later<string>;
-  reminded_pending_at: Later<Date>;
-  reminded_quoted_at: Later<Date>;
-  reminded_follow_up_on: Later<string>;
   counter_offer: Later<string>;
   view_count: Generated<number>;
   first_viewed_at: Later<Date>;
@@ -184,7 +181,6 @@ export interface QuoteRequestsTable {
   tracking_number: Later<string>;
   tracking_url: Later<string>;
   progress_at: Later<Date>;
-  reminded_ship_on: Later<string>;
   counter_answer: Later<string>;
   counter_answered_at: Later<Date>;
   created_at: Created;
@@ -303,6 +299,8 @@ export interface EmailsTable {
   sent_at: Date | null;
 }
 
+export interface FollowUpNoticesTable { quote_request_id: number; reason: string; occasion: string; created_at: Created }
+
 export interface CustomerActivitiesTable {
   id: Generated<number>;
   email: string;
@@ -340,6 +338,7 @@ export interface Database {
   counters: CountersTable;
   customers: CustomersTable;
   customer_activities: CustomerActivitiesTable;
+  follow_up_notices: FollowUpNoticesTable;
   categories: CategoriesTable;
   products: ProductsTable;
   product_variants: ProductVariantsTable;

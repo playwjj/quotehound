@@ -146,9 +146,17 @@ const removeAdmin = async (a: { id: number; email: string }) => {
             <el-form-item :label="tr('默认币种（商品基准价的币种，修改后不会换算已有价格）')"><el-select v-model="s.currency"><el-option v-for="c in currencies" :key="c" :value="c" /></el-select></el-form-item>
             <el-form-item :label="tr('基准价口径')"><el-radio-group v-model="s.pricesTaxInclusive"><el-radio :value="false">{{ tr('不含税') }}</el-radio><el-radio :value="true">{{ tr('含税') }}</el-radio></el-radio-group></el-form-item>
             <el-form-item :label="tr('登录可见的价格')"><el-checkbox v-model="s.loginPriceNeedsApproval">{{ tr('客户审核通过后才显示（防同行注册套价）') }}</el-checkbox></el-form-item>
-            <el-form-item :label="tr('询价超过几天未报价时提醒我（0 为不提醒）')"><el-input-number v-model="s.pendingReminderDays" :min="0" :max="60" /></el-form-item>
-            <el-form-item :label="tr('报价后几天未回复时提醒我（0 为不提醒）')"><el-input-number v-model="s.quotedReminderDays" :min="0" :max="60" /></el-form-item>
-            <el-form-item :label="tr('到期前几天发送付款提醒')"><el-input-number v-model="s.reminderDays" :min="0" :max="60" /></el-form-item>
+          </div>
+          <h2>{{ tr('跟进提醒') }} <span class="muted">{{ tr('列入“待跟进”，有新事项时每天最多发一封汇总邮件；0 为不提醒') }}</span></h2>
+          <div class="grid2">
+            <el-form-item :label="tr('询价超过几天未报价时提醒我')"><el-input-number v-model="s.pendingReminderDays" :min="0" :max="60" /></el-form-item>
+            <el-form-item :label="tr('报价发出几天后客户仍未打开')"><el-input-number v-model="s.unopenedReminderDays" :min="0" :max="60" /></el-form-item>
+            <el-form-item :label="tr('报价发出几天后客户仍未回复')"><el-input-number v-model="s.quotedReminderDays" :min="0" :max="60" /></el-form-item>
+            <el-form-item :label="tr('报价到期前几天')"><el-input-number v-model="s.expiringReminderDays" :min="0" :max="60" /></el-form-item>
+            <el-form-item :label="tr('样品到达（未填则按发货）几天后没有反馈')"><el-input-number v-model="s.sampleReminderDays" :min="0" :max="180" /></el-form-item>
+            <el-form-item :label="tr('到期前几天发送付款提醒（0 为到期当天）')"><el-input-number v-model="s.reminderDays" :min="0" :max="60" /></el-form-item>
+            <el-form-item :label="tr('汇总邮件发送时间（站点时区）')"><el-select v-model="s.digestHour"><el-option v-for="h in 24" :key="h" :value="h - 1" :label="`${String(h - 1).padStart(2, '0')}:00`" /></el-select></el-form-item>
+            <el-form-item :label="tr('报价到期提醒')"><el-checkbox v-model="s.expiryMailCustomer" :disabled="!s.expiringReminderDays">{{ tr('同时发邮件提醒客户，每个版本一次') }}</el-checkbox></el-form-item>
           </div>
           <el-form-item :label="tr('客户等级（standard 为所有人，不可删除）')"><el-select v-model="s.tiers" multiple filterable allow-create default-first-option style="width: 100%" /></el-form-item>
           <h2>{{ tr('税率预设') }} <span class="muted">{{ tr('系统只记录税率并汇总，不判断适用税率') }}</span></h2>

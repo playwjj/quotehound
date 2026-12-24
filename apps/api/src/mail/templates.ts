@@ -33,6 +33,8 @@ export const buyerText = {
     receivedBody: 'Thank you. We are preparing your quotation and will email you when it is ready. You can follow it with the link below; no account is needed.',
     quoted: (n: string) => `Your quotation ${n} is ready`,
     quotedBody: 'Please review the quotation. You can accept or decline it online.',
+    expiring: (n: string) => `Your quotation ${n} expires soon`,
+    expiringBody: 'Our prices are valid until the date below. You can accept the quotation online, or reply to this email if you have questions or need more time.',
     kept: (n: string) => `About your proposal for quotation ${n}`,
     keptBody: 'Thank you for your proposal. We cannot change our quotation at this time; it remains open for you as it is.',
     stage: {
@@ -80,6 +82,8 @@ export const buyerText = {
     receivedBody: '感谢您的询价。我们正在准备报价，完成后会邮件通知您。您可以通过下方链接随时查看进度，无需注册。',
     quoted: (n: string) => `您的报价单 ${n} 已就绪`,
     quotedBody: '请查看报价单，您可以在线接受或拒绝。',
+    expiring: (n: string) => `您的报价单 ${n} 即将到期`,
+    expiringBody: '报价的有效期至下方日期。您可以在线接受；如有疑问或需要更多时间，请直接回复本邮件。',
     kept: (n: string) => `关于您对报价单 ${n} 的还价`,
     keptBody: '感谢您的还价。目前我们无法调整报价，原报价仍然有效，欢迎您继续考虑。',
     stage: {

@@ -167,14 +167,14 @@ test('voided invoices disappear for the buyer and free the quotation', async () 
   await admin.ok('PUT', `/api/admin/quotes/${id}`, body(await admin.ok('GET', `/api/admin/quotes/${id}`)));
 });
 
-test('reminders go out once per term to both sides', async () => {
+test('payment reminders go out once per term to the buyer', async () => {
   const { InvoicesService } = await import('../src/invoices/invoices.service');
   const { id } = await accepted();
   await admin.ok('POST', '/api/admin/invoices/proforma', pi(id));
   const count = async () => (await ctx.db.selectFrom('emails').select('id').where('subject', 'like', '%overdue%').execute()).length;
   const before = await count();
   await ctx.app.get(InvoicesService).sendReminders();
-  assert.equal(await count(), before + 2);
+  assert.equal(await count(), before + 1);
   assert.equal(await ctx.app.get(InvoicesService).sendReminders(), 0);
 });
 

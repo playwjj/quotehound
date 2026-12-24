@@ -29,6 +29,7 @@ import { PriceListsController } from './pricing/price-lists.controller';
 import { PricingService } from './pricing/pricing.service';
 import { ExportController } from './quotes/export.controller';
 import { AdminQuotesController, BuyerQuotesController } from './quotes/quotes.controllers';
+import { FollowUpsService } from './quotes/follow-ups.service';
 import { QuotesService } from './quotes/quotes.service';
 import { AdminAuthController, AdminSettingsController, SiteController } from './settings/settings.controllers';
 import { SettingsService } from './settings/settings.service';
@@ -45,7 +46,7 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
     { provide: DB, useFactory: () => createDb() },
     AuditInterceptor, { provide: APP_INTERCEPTOR, useExisting: AuditInterceptor },
     Sessions, AdminGuard, ViewerGuard, CustomerGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
-    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService, CustomerHistoryService,
+    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService, CustomerHistoryService, FollowUpsService,
   ],
 })
 export class AppModule implements OnApplicationShutdown {

@@ -14,7 +14,7 @@ export const PRICE_VISIBILITY: Record<string, string> = { public: tr('公开价'
 export const INVOICE: Record<string, string> = { proforma: tr('形式发票'), commercial: tr('商业发票') };
 export const EVENT: Record<string, string> = {
   submitted: tr('提交询价@event'), quoted: tr('发送报价@event'), accepted: tr('接受报价@event'), declined: tr('拒绝@event'), expired: tr('报价过期@event'), invoice_issued: tr('开具发票@event'), invoice_voided: tr('作废发票@event'),
-  payment_recorded: tr('登记收款@event'), payment_removed: tr('删除收款@event'), due_reminder: tr('发送到期提醒@event'), overdue_reminder: tr('发送逾期提醒@event'), draft_saved: tr('修改报价草稿@event'), email_received: tr('来信@event'), message_sent: tr('发送邮件@event'), countered: tr('还价@event'), viewed: tr('首次查看报价@event'), copied: tr('复制自@event'), counter_declined: tr('维持原价@event'), progress: tr('更新订单进度@event'),
+  payment_recorded: tr('登记收款@event'), payment_removed: tr('删除收款@event'), due_reminder: tr('发送到期提醒@event'), overdue_reminder: tr('发送逾期提醒@event'), draft_saved: tr('修改报价草稿@event'), email_received: tr('来信@event'), message_sent: tr('发送邮件@event'), countered: tr('还价@event'), viewed: tr('首次查看报价@event'), expiry_reminder: tr('发送报价到期提醒@event'), copied: tr('复制自@event'), counter_declined: tr('维持原价@event'), progress: tr('更新订单进度@event'),
 };
 /** Entries of a customer's history that belong to no quotation. */
 export const ACTIVITY: Record<string, string> = {
@@ -22,6 +22,10 @@ export const ACTIVITY: Record<string, string> = {
 };
 /** Outgoing mail. */
 export const MAIL: Record<string, [string, Tag]> = { queued: [tr('等待发送'), 'info'], sent: [tr('已发送'), 'success'], failed: [tr('发送失败'), 'danger'], skipped: [tr('未配置邮件，未发送'), 'warning'] };
+/** Why a quotation is on the follow-up list. */
+export const FOLLOW_UP: Record<string, string> = {
+  overdue: tr('付款逾期'), counter: tr('客户还价，待回复'), pending: tr('尚未报价'), date: tr('跟进日期已到'), expiring: tr('报价即将到期'), ship_late: tr('已过发货日期'), unanswered: tr('客户尚未回复'), unopened: tr('客户未打开报价'), sample: tr('样品寄出后无反馈'),
+};
 export const ACTOR: Record<string, string> = { customer: tr('客户@one'), merchant: tr('商家'), system: tr('系统') };
 export const currencies = [...CURRENCIES];
 export const incoterms = [...INCOTERMS];

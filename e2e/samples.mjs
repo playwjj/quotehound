@@ -31,7 +31,7 @@ await step('bulk order credits the sample', async () => {
   await a.getByPlaceholder('日期', { exact: true }).fill('2020-01-01'); await a.keyboard.press('Enter'); await a.getByPlaceholder('跟进事项').fill('Call back'); await a.locator('.panel', { hasText: '下次跟进' }).getByRole('button', { name: '保存', exact: true }).click(); await a.getByText('到期会邮件提醒您').waitFor();
   await shot(a, 'x4-credit'); await a.getByRole('button', { name: '保存草稿' }).click(); await a.getByText('草稿已保存').waitFor();
 });
-await step('follow-up tab', async () => { await a.goto(ADMIN + '/quotes?view=followup'); await ready(a); await a.getByText('待跟进 1').waitFor(); await a.getByText('跟进 2020-01-01').waitFor(); await shot(a, 'x5-follow', false); });
+await step('follow-up tab', async () => { await a.goto(ADMIN + '/quotes?view=followup'); await ready(a); await a.getByText('待跟进 1').waitFor(); await a.getByText('跟进 2020-01-01').waitFor(); await a.getByText('跟进日期已到').waitFor(); await a.getByText('Call back').waitFor(); await shot(a, 'x5-follow', false); });
 await step('catalog PDF dialog', async () => {
   const png = await a.screenshot(); const up = await adminCtx.request.post(`${SHOP}/api/admin/media`, { multipart: { file: { name: 'x.png', mimeType: 'image/png', buffer: png } } }); const id = (await up.json()).id;
   const list = (await call('GET', '/admin/products?q=DEMO')).data; for (const p of list.slice(0, 2)) { const d = await call('GET', `/admin/products/${p.id}`); await call('PUT', `/admin/products/${p.id}`, { ...d, imageIds: [id], attributes: d.attributes, variants: d.variants }); }

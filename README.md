@@ -82,7 +82,8 @@ that does the whole loop:
 - CSV export of quotations, invoices and payments; admin in Chinese and English
 - Customer history: inquiries, quotations, payments, shipping, emails and staff notes
   in one timeline, for guests as well
-- Follow-up dates and reminders for unanswered inquiries and quotations
+- Follow-up list with reasons (not quoted, not opened, not answered, expiring, no
+  feedback on a sample, overdue payment, your own dates) and one summary email a day
 - Email inquiries from an IMAP mailbox or pasted text
 - Dashboard: inquiries, win rate, payments, top customers
 - Roles (administrator, sales, finance) and an audit log; optional two-factor authentication;
@@ -189,12 +190,11 @@ to `main`.
 ## Roadmap
 
 The original plan (v1, v1.x, v2) is implemented, except for the demo site. Added
-since, in 0.4 to 0.7: email confirmation, two-factor authentication, CSV import
+since, in 0.4 to 0.8: email confirmation, two-factor authentication, CSV import
 and export, backup scripts, counter-offers, quotation views, order status, an
-English admin and customer history.
+English admin, customer history and a daily follow-up summary.
 
 Planned (a light CRM along inquiry, quotation, order, payment and repeat order):
-- 0.8: more follow-up reminders, one summary email a day
 - 0.9: conversion funnel, customer ranking, reasons for lost quotations
 - 1.0: inactive customers, repeat-order reminders, customer tags
 
