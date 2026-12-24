@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 - ChatHound agents see the latest quotations of a customer with a verified address:
   number, status, total and validity, read-only. Totals that were not sent yet are
