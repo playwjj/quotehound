@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 - Customer history: a page per customer with inquiries, quotations, invoices,
   payments, shipping, emails and staff notes in one timeline. Guests have one, too;
