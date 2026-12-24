@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
 ### Added
 - More reasons to follow up: the customer has not opened the quotation, the
   quotation is about to expire, no feedback after a sample arrived. The days are
