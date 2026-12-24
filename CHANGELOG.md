@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 ### Added
 - Customers are new, active, dormant (90 days without an inquiry or order) or lost
   (180 days); both numbers can be changed. Customers who order at long intervals are
