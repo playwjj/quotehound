@@ -9,7 +9,7 @@ import { api, attempt, can } from '../api';
 import { BUYER } from '../content';
 import EventDetails from '../components/EventDetails.vue';
 import ProductSelect, { type ProductHit } from '../components/ProductSelect.vue';
-import { ACTOR, currencies, EVENT, incoterms, INVOICE, PAYMENT, QUOTE, STAGE, time, trim } from '../labels';
+import { ACTOR, currencies, EVENT, incoterms, INVOICE, LOST, PAYMENT, QUOTE, STAGE, time, trim } from '../labels';
 import { colon, explain, lang, tr } from '../i18n';
 
 interface Line {
@@ -141,11 +141,16 @@ async function saveProgress() {
   await attempt(async () => show(await api.put<AdminQuote>(`${base}/progress`, order)), order.notify ? tr('已保存，并通知客户') : tr('已保存'));
   busy.value = false;
 }
-async function mark(answer: 'accepted' | 'declined') {
-  const text = answer === 'accepted' ? tr('客户已通过电话或邮件确认接受？可填写备注。') : tr('标记为已拒绝？可填写原因。');
-  const r = await ElMessageBox.prompt(text, answer === 'accepted' ? tr('代客户接受') : tr('标记拒绝'), { confirmButtonText: answer === 'accepted' ? tr('代客户接受@button') : tr('标记拒绝@button') }).catch(() => null);
-  if (r) await attempt(async () => show(await api.post<AdminQuote>(`${base}/mark`, { answer, reason: r.value })), tr('已更新'));
+async function accept() {
+  const r = await ElMessageBox.prompt(tr('客户已通过电话或邮件确认接受？可填写备注。'), tr('代客户接受'), { confirmButtonText: tr('代客户接受@button') }).catch(() => null);
+  if (r) await attempt(async () => show(await api.post<AdminQuote>(`${base}/mark`, { answer: 'accepted', reason: r.value })), tr('已更新'));
 }
+const refusal = reactive({ open: false, lostReason: '', reason: '' });
+const decline = () => Object.assign(refusal, { open: true, lostReason: '', reason: '' });
+async function saveRefusal() {
+  if (await attempt(async () => show(await api.post<AdminQuote>(`${base}/mark`, { answer: 'declined', reason: refusal.reason, lostReason: refusal.lostReason || null })), tr('已更新'))) refusal.open = false;
+}
+const setLostReason = (lostReason: string) => attempt(async () => show(await api.put<AdminQuote>(`${base}/lost-reason`, { lostReason: lostReason || null })), tr('已保存'));
 function addProduct(p: ProductHit) {
   form.lines.push({ id: null, productId: p.id, variantId: null, productName: p.name, variantName: '', sku: p.sku ?? '', unit: p.unit, qty: p.moq, unitPrice: '', discount: '', taxRate: form.lines[0]?.taxRate ?? '0', note: '', inquiryUnitPrice: null, hint: '' });
   void attempt(() => suggest(true));
@@ -250,10 +255,10 @@ onBeforeRouteLeave(async () => {
       <el-button v-if="quote.totals" tag="a" :href="`/api/admin/quotes/${quote.id}/pdf`" target="_blank">PDF</el-button>
       <el-button v-if="can('sales', 'finance')" @click="letter.open = true">{{ tr('写邮件') }}</el-button>
       <template v-if="quote.status === 'quoted' && !editing && can('sales')">
-        <el-button @click="mark('declined')">{{ tr('标记拒绝') }}</el-button>
-        <el-button @click="mark('accepted')">{{ tr('代客户接受') }}</el-button>
+        <el-button @click="decline">{{ tr('标记拒绝') }}</el-button>
+        <el-button @click="accept">{{ tr('代客户接受') }}</el-button>
       </template>
-      <el-button v-if="quote.status === 'pending' && can('sales')" @click="mark('declined')">{{ tr('不予报价') }}</el-button>
+      <el-button v-if="quote.status === 'pending' && can('sales')" @click="decline">{{ tr('不予报价') }}</el-button>
       <el-button v-if="!editing && can('sales') && !quote.adminInvoices.some((i) => i.status === 'issued')" @click="requote">{{ tr('修改并重新报价') }}</el-button>
       <el-button v-if="!editing && can('sales')" :loading="busy" @click="copy">{{ tr('复制为新报价') }}</el-button>
       <el-button v-if="quote.status === 'accepted' && !activeOf('proforma') && !editing" type="primary" @click="openProforma">{{ tr('开形式发票') }}</el-button>
@@ -273,6 +278,7 @@ onBeforeRouteLeave(async () => {
         <el-descriptions-item label="UTM">{{ quote.utm ? Object.entries(quote.utm).map(([k, v]) => `${k}=${v}`).join(' ') : '—' }}</el-descriptions-item>
       </el-descriptions>
       <p v-if="quote.revision > 0" style="margin: 8px 0 0"><span class="muted">{{ tr('客户查看：') }}</span>{{ quote.views.count ? tr('本版已查看 {0} 次，首次 {1}，最近 {2}', quote.views.count, time(quote.views.firstAt), time(quote.views.lastAt)) : tr('本版暂无查看记录') }}</p>
+      <div v-if="quote.revision > 0 && (quote.status === 'declined' || quote.status === 'expired')" style="display: flex; align-items: center; gap: 4px; margin: 8px 0 0"><span class="muted">{{ tr('流失原因') }}{{ colon }}</span><el-select v-if="can('sales')" :model-value="quote.lostReason ?? ''" :empty-values="[null, undefined]" size="small" style="width: 200px" :aria-label="tr('流失原因')" @change="setLostReason"><el-option value="" :label="tr('未填写')" /><el-option v-for="(label, r) in LOST" :key="r" :value="r" :label="label" /></el-select><template v-else>{{ quote.lostReason ? LOST[quote.lostReason] : tr('未填写') }}</template></div>
       <p v-if="quote.copiedFrom" style="margin: 8px 0 0"><span class="muted">{{ tr('复制自：') }}</span><router-link :to="`/quotes/${quote.copiedFrom.id}`">{{ quote.copiedFrom.number }}</router-link></p>
       <p v-if="quote.note" class="pre" style="margin: 8px 0 0"><span class="muted">{{ tr('客户备注：') }}</span>{{ quote.note }}</p>
     </section>
@@ -426,6 +432,13 @@ onBeforeRouteLeave(async () => {
       <template #footer><el-button v-if="features.ai && past.history.length" :loading="past.busy" @click="askPrices">{{ tr('AI 建议价格') }}</el-button><el-button type="primary" @click="past.open = false">{{ tr('关闭') }}</el-button></template>
     </el-dialog>
 
+    <el-dialog v-model="refusal.open" :title="quote.status === 'pending' ? tr('不予报价') : tr('标记拒绝')" width="480px">
+      <el-form label-position="top" @submit.prevent="saveRefusal">
+        <el-form-item v-if="quote.status !== 'pending'" :label="tr('流失原因')"><el-radio-group v-model="refusal.lostReason"><el-radio v-for="(label, r) in LOST" :key="r" :value="r">{{ label }}</el-radio></el-radio-group></el-form-item>
+        <el-form-item :label="tr('说明（可不填）')"><el-input v-model="refusal.reason" type="textarea" :rows="2" maxlength="1000" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="refusal.open = false">{{ tr('取消') }}</el-button><el-button type="primary" @click="saveRefusal">{{ quote.status === 'pending' ? tr('不予报价') : tr('标记拒绝@button') }}</el-button></template>
+    </el-dialog>
     <el-dialog v-model="letter.open" :title="tr('写给 {0}', quote.buyer.email)" width="640px">
       <form v-if="features.ai && can('sales')" class="toolbar" @submit.prevent="draftReply"><el-input v-model="letter.instructions" :placeholder="tr('想说什么？例如：询问包装要求，三天内报价（可不填）')" style="flex: 1" /><el-button native-type="submit" :loading="letter.drafting">{{ tr('AI 起草') }}</el-button></form>
       <el-form label-position="top"><el-form-item :label="tr('主题')"><el-input v-model="letter.subject" maxlength="200" /></el-form-item><el-form-item :label="tr('正文（末尾自动附上报价单链接）')"><el-input v-model="letter.body" type="textarea" :rows="12" /></el-form-item></el-form>

@@ -24,7 +24,7 @@ const WORDS: Record<Locale, Record<string, string>> = {
     Invoice: '发票号', Quotation: '报价单号', Issued: '开具日期', Paid: '已收', Outstanding: '未收', Payment: '付款状态', Overdue: '逾期', 'Next due': '最近到期日', 'Void reason': '作废原因',
     'Paid on': '收款日期', Term: '款项', Received: '实收金额', 'Received currency': '实收币种', Applied: '计入发票金额', 'Invoice currency': '发票币种', Reference: '流水号', Note: '备注',
     bulk: '大货', sample: '样品', pending: '待报价', quoted: '已报价', accepted: '已接受', declined: '已拒绝', expired: '已过期', production: '生产中', shipped: '已发货', completed: '已完成',
-    proforma: '形式发票', commercial: '商业发票', issued: '有效', void: '已作废', unpaid: '未付', partial: '部分付款', paid: '已付清', yes: '是',
+    proforma: '形式发票', commercial: '商业发票', issued: '有效', void: '已作废', 'Lost reason': '流失原因', price: '价格', lead_time: '交期', competitor: '选择了其他供应商', no_reply: '无回复', other: '其他', unpaid: '未付', partial: '部分付款', paid: '已付清', yes: '是',
   },
 };
 /** "2330.0000" -> "2330.00"; further decimals stay when they are used. */
@@ -65,7 +65,7 @@ export class ExportController {
       .where((eb) => eb.or([eb('copied_from_id', 'is', null), eb('revision', '>', 0)])).orderBy('id').execute()).filter((q) => within(q.created_at));
     const proformas = (await this.invoices.forQuotes(rows.map((q) => q.id))).filter((i) => i.type === 'proforma' && i.status === 'issued');
     this.send(res, 'quotations', r,
-      ['Number', 'Kind', 'Status', 'Stage', 'Created', 'Quoted', 'Company', 'Contact', 'Email', 'Country', 'Currency', 'Subtotal', 'Discount', 'Tax', 'Freight', 'Duty', 'Sample credit', 'Total', 'Incoterm', 'Destination', 'Valid until', 'Proforma', 'Source'],
+      ['Number', 'Kind', 'Status', 'Stage', 'Created', 'Quoted', 'Company', 'Contact', 'Email', 'Country', 'Currency', 'Subtotal', 'Discount', 'Tax', 'Freight', 'Duty', 'Sample credit', 'Total', 'Incoterm', 'Destination', 'Valid until', 'Proforma', 'Source', 'Lost reason'],
       rows.map((q) => {
         // Prices that were never sent are a draft, not a quotation.
         const sent = q.revision > 0;
@@ -73,7 +73,7 @@ export class ExportController {
         return [
           q.number, word(q.kind), word(q.status), word(q.stage), day(q.created_at), day(q.quoted_at), text(q.guest_company), text(q.guest_name), text(q.guest_email), text(q.guest_country), q.currency,
           money(q.subtotal_amount), money(q.discount_amount), money(q.tax_amount), money(q.freight_amount), money(q.duty_amount), money(q.credit_amount), money(q.total_amount),
-          q.incoterm, text(q.destination), q.valid_until, proformas.find((i) => i.quoteId === q.id)?.number ?? '', text(q.source_page),
+          q.incoterm, text(q.destination), q.valid_until, proformas.find((i) => i.quoteId === q.id)?.number ?? '', text(q.source_page), word(q.lost_reason),
         ];
       }));
   }

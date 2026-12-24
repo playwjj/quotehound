@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import type { CustomerOverview, GuestSummary, Page, TimelineEntry, TimelineFilter } from '@quotehound/shared';
 import { currentAdmin, noteChanges } from '../auth/audit';
 import { escapeLike, parseJson } from '../common/util';
+import { SalesService } from '../dashboard/sales.service';
 import { DB, type Db } from '../db/database';
 import { QuotesService } from '../quotes/quotes.service';
 import { addActivity } from './activities';
@@ -12,7 +13,7 @@ interface Ref { source: TimelineEntry['source']; id: number }
 /** What happened with one customer, registered or not. The email address identifies them. */
 @Injectable()
 export class CustomerHistoryService {
-  constructor(@Inject(DB) private readonly db: Db, private readonly quotes: QuotesService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly quotes: QuotesService, private readonly sales: SalesService) {}
 
   /** Quotations of the account, and those sent with the address without signing in. Alias `q`. */
   private async scope(email: string) {
@@ -33,6 +34,7 @@ export class CustomerHistoryService {
       .orderBy('q.id', 'desc')
       .execute();
     if (!account && !rows.length) return null;
+    const facts = await this.sales.facts(own);
     const latest = <K extends 'guest_name' | 'guest_company' | 'guest_country' | 'guest_phone'>(k: K) => rows.find((r) => r[k])?.[k] ?? null;
     const viewed = rows.filter((r) => r.last_viewed_at).sort((a, b) => b.last_viewed_at!.getTime() - a.last_viewed_at!.getTime())[0];
     return {
@@ -44,6 +46,7 @@ export class CustomerHistoryService {
       unlinked: rows.filter((r) => !r.customer_id).length,
       lastInquiryAt: rows[0]?.created_at.toISOString() ?? null,
       lastView: viewed ? { quoteId: viewed.id, number: viewed.number, at: viewed.last_viewed_at!.toISOString() } : null,
+      funnel: this.sales.funnel(facts), lost: this.sales.lost(facts), daysToPay: this.sales.daysToPay(facts),
     };
   }
 

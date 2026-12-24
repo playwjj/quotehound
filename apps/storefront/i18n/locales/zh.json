@@ -119,6 +119,8 @@
     "decline": "拒绝",
     "confirmAccept": "确认接受此报价，合计 {total}？",
     "declineReason": "原因（选填）",
+    "declineNote": "补充说明（选填）",
+    "lost": { "none": "不说明", "price": "价格", "lead_time": "交期", "competitor": "选择了其他供应商", "other": "其他" },
     "confirmDecline": "确认拒绝",
     "back": "返回",
     "pdf": "下载 PDF",

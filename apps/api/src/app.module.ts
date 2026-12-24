@@ -15,6 +15,7 @@ import { CustomerHistoryService } from './customers/history.service';
 import { createDb, DB, type Db } from './db/database';
 import { ImportController } from './catalog/import.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
+import { SalesService } from './dashboard/sales.service';
 import { HealthController } from './health.controller';
 import { InboundController } from './inbound/inbound.controller';
 import { InboundService } from './inbound/inbound.service';
@@ -46,7 +47,7 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
     { provide: DB, useFactory: () => createDb() },
     AuditInterceptor, { provide: APP_INTERCEPTOR, useExisting: AuditInterceptor },
     Sessions, AdminGuard, ViewerGuard, CustomerGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
-    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService, CustomerHistoryService, FollowUpsService,
+    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService, CustomerHistoryService, FollowUpsService, SalesService,
   ],
 })
 export class AppModule implements OnApplicationShutdown {

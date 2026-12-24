@@ -6,8 +6,9 @@ import { useRoute } from 'vue-router';
 import { api, attempt, can } from '../api';
 import CustomerEdit from '../components/CustomerEdit.vue';
 import EventDetails from '../components/EventDetails.vue';
-import { ACTIVITY, ACTOR, ago, APPROVAL, EVENT, MAIL, time } from '../labels';
-import { tr } from '../i18n';
+import SalesFunnel from '../components/SalesFunnel.vue';
+import { ACTIVITY, ACTOR, ago, APPROVAL, EVENT, LOST, MAIL, time } from '../labels';
+import { colon, tr } from '../i18n';
 const route = useRoute();
 const email = computed(() => String(route.query.email ?? ''));
 const customer = ref<CustomerOverview | null>(null);
@@ -73,6 +74,12 @@ const DOT: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'>
       <p v-if="customer.account?.applicationNote" class="pre" style="margin: 8px 0 0"><span class="muted">{{ tr('申请说明：{0}', '') }}</span>{{ customer.account.applicationNote }}</p>
       <p v-if="customer.account?.merchantNote" class="pre" style="margin: 8px 0 0"><span class="muted">{{ tr('内部备注：') }}</span>{{ customer.account.merchantNote }}</p>
       <p v-if="customer.unlinked && customer.account && !customer.account.emailVerified" class="muted" style="margin: 8px 0 0">{{ tr('其中 {0} 张是未登录时提交的，客户在账号里还看不到；邮箱验证后会自动归入账号。', customer.unlinked) }}</p>
+    </section>
+
+    <section v-if="customer.funnel.inquiries" class="panel">
+      <h2>{{ tr('转化漏斗') }} <span class="muted">{{ tr('全部大货询价') }}</span></h2>
+      <SalesFunnel :funnel="customer.funnel" />
+      <p v-if="customer.daysToPay !== null || customer.lost.reasons.length" class="muted" style="margin: 12px 0 0">{{ [customer.daysToPay === null ? '' : tr('从接受报价到付清平均 {0} 天', customer.daysToPay), customer.lost.reasons.length ? `${tr('流失原因')}${colon}${customer.lost.reasons.map((r) => `${LOST[r.reason]} ${r.count}`).join(' · ')}` : ''].filter(Boolean).join(' · ') }}</p>
     </section>
 
     <section class="panel">

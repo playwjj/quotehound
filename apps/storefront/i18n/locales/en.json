@@ -119,6 +119,8 @@
     "decline": "Decline",
     "confirmAccept": "Accept this quotation for {total}?",
     "declineReason": "Reason (optional)",
+    "declineNote": "Anything else we should know? (optional)",
+    "lost": { "none": "Prefer not to say", "price": "Price", "lead_time": "Delivery time", "competitor": "Chose another supplier", "other": "Other" },
     "confirmDecline": "Decline quotation",
     "back": "Go back",
     "pdf": "Download PDF",

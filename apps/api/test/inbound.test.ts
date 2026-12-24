@@ -200,7 +200,8 @@ test('price history and the dashboard follow the same quotations', async () => {
     assert.equal(d.trend.reduce((n: number, t: any) => n + t.inquiries, 0), all.total);
     assert.equal(d.trend.at(-1).to, d.to);
     assert.deepEqual(d.money, [{ currency: 'USD', invoiced: '380.0000', paid: '100.0000', overdue: '90.0000' }]);
-    assert.deepEqual([d.customers[0].email, d.customers[0].inquiries, d.customers[0].amounts], ['gus@g.test', 2, [{ currency: 'USD', amount: '380.0000' }]]);
+    const [top] = (await admin.ok('GET', `/api/admin/dashboard/customers?days=${days}`)).data;
+    assert.deepEqual([top.email, top.inquiries, top.amounts], ['gus@g.test', 2, [{ currency: 'USD', amount: '380.0000' }]]);
   }
 });
 

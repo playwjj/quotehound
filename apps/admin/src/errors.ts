@@ -32,6 +32,7 @@ const EXACT: Record<string, string> = {
   'Page not found': '找不到此页面',
   'Post not found': '找不到此新闻',
   'Customer not found': '找不到此客户',
+  'Only a declined or expired quotation has a reason for losing it': '只有已拒绝或已过期的报价单可以填写流失原因',
   'Note not found': '找不到此跟进记录',
   'Email not found': '找不到此邮件',
   'Invoice not found': '找不到此发票',

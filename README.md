@@ -85,7 +85,8 @@ that does the whole loop:
 - Follow-up list with reasons (not quoted, not opened, not answered, expiring, no
   feedback on a sample, overdue payment, your own dates) and one summary email a day
 - Email inquiries from an IMAP mailbox or pasted text
-- Dashboard: inquiries, win rate, payments, top customers
+- Dashboard: funnel from inquiry to full payment with the days each step takes,
+  reasons for lost quotations, payments, customer ranking
 - Roles (administrator, sales, finance) and an audit log; optional two-factor authentication;
   email alert when bank accounts change
 - Optional AI with your own Anthropic key: read email inquiries, draft replies,
@@ -190,12 +191,11 @@ to `main`.
 ## Roadmap
 
 The original plan (v1, v1.x, v2) is implemented, except for the demo site. Added
-since, in 0.4 to 0.8: email confirmation, two-factor authentication, CSV import
+since, in 0.4 to 0.9: email confirmation, two-factor authentication, CSV import
 and export, backup scripts, counter-offers, quotation views, order status, an
-English admin, customer history and a daily follow-up summary.
+English admin, customer history, a daily follow-up summary and a sales funnel.
 
 Planned (a light CRM along inquiry, quotation, order, payment and repeat order):
-- 0.9: conversion funnel, customer ranking, reasons for lost quotations
 - 1.0: inactive customers, repeat-order reminders, customer tags
 
 Not done, no date set:

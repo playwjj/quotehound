@@ -2,7 +2,11 @@
 import { formatMoney, toUnits, type Dashboard } from '@quotehound/shared';
 import { computed, ref } from 'vue';
 import { api, attempt } from '../api';
+import BarList from '../components/BarList.vue';
+import CustomerRanking from '../components/CustomerRanking.vue';
+import SalesFunnel from '../components/SalesFunnel.vue';
 import TrendChart from '../components/TrendChart.vue';
+import { LOST } from '../labels';
 import { tr } from '../i18n';
 const days = ref(30);
 const data = ref<Dashboard | null>(null);
@@ -16,6 +20,13 @@ async function load() {
 void load();
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const share = (paid: string, total: string) => (toUnits(total) > 0n ? Number((toUnits(paid) * 1000n) / toUnits(total)) / 10 : 0);
+const lost = computed(() => {
+  const { total, unmarked, reasons } = data.value!.lost;
+  return [
+    ...reasons.map((r) => ({ key: r.reason as string, label: LOST[r.reason]!, value: r.count, note: pct(r.count, total) })),
+    ...(unmarked ? [{ key: 'unmarked', label: tr('未填写'), value: unmarked, note: pct(unmarked, total), muted: true }] : []),
+  ];
+});
 const tiles = computed(() => {
   const { current: c, previous: p, samples } = data.value!;
   const points = (a: number, b: number, x: number, y: number) => {
@@ -47,6 +58,18 @@ const tiles = computed(() => {
       <el-table v-if="table" :data="data.trend" size="small" max-height="260"><el-table-column :label="tr('时间')"><template #default="{ row }">{{ row.from === row.to ? row.from : tr('{0} 至 {1}', row.from, row.to) }}</template></el-table-column><el-table-column prop="inquiries" :label="tr('询价@count')" align="right" /><el-table-column prop="accepted" :label="tr('已成交')" align="right" /></el-table>
       <TrendChart v-else :data="data.trend" />
     </section>
+    <div class="halves">
+      <section class="panel">
+        <h2>{{ tr('转化漏斗') }} <span class="muted">{{ tr('大货询价；首期款付清即已付定金') }}</span></h2>
+        <SalesFunnel :funnel="data.current" />
+      </section>
+      <section class="panel">
+        <h2>{{ tr('流失原因') }} <span class="muted">{{ tr('报价后被拒绝或过期，共 {0} 张', data.lost.total) }}</span></h2>
+        <BarList v-if="data.lost.total" :items="lost" :max="data.lost.total" />
+        <p v-else class="muted">{{ tr('期间没有流失的报价') }}</p>
+        <p v-if="data.lost.unmarked" style="margin: 12px 0 0"><router-link :to="{ path: '/quotes', query: { view: 'unmarked' } }">{{ tr('补填流失原因') }}</router-link></p>
+      </section>
+    </div>
     <section class="panel">
       <h2>{{ tr('回款') }} <span class="muted">{{ tr('期间开具的形式发票，各币种分别统计') }}</span></h2>
       <el-table :data="data.money" size="small" :empty-text="tr('期间没有开具形式发票')">
@@ -57,18 +80,12 @@ const tiles = computed(() => {
         <el-table-column :label="tr('回款率')" width="220"><template #default="{ row }"><div style="display: flex; align-items: center; gap: 10px"><div class="track"><div :style="{ width: `${share(row.paid, row.invoiced)}%` }" /></div>{{ share(row.paid, row.invoiced) }}%</div></template></el-table-column>
       </el-table>
     </section>
-    <section class="panel">
-      <h2>{{ tr('客户排行') }} <span class="muted">{{ tr('按成交单数，其次按询价数') }}</span></h2>
-      <el-table :data="data.customers" size="small" :empty-text="tr('期间没有询价')">
-        <el-table-column :label="tr('客户@one')"><template #default="{ row }"><router-link :to="{ path: '/customers/view', query: { email: row.email } }">{{ row.company || row.email }}</router-link><div v-if="row.company" class="muted">{{ row.email }}</div></template></el-table-column>
-        <el-table-column prop="inquiries" :label="tr('询价@count')" width="80" align="right" /><el-table-column prop="accepted" :label="tr('成交')" width="80" align="right" />
-        <el-table-column :label="tr('成交金额')" align="right"><template #default="{ row }"><div v-for="a in row.amounts" :key="a.currency">{{ formatMoney(a.amount, a.currency) }}</div></template></el-table-column>
-      </el-table>
-    </section>
+    <CustomerRanking :days="days" />
   </div>
 </template>
 
 <style scoped>
+.halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 0 16px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 16px; }
 .value { font-size: 28px; font-weight: 600; line-height: 1.4; }
 .track { flex: 1; height: 8px; border-radius: 4px; background: #cce3fd; overflow: hidden; }

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { Change } from '@quotehound/shared';
-import { FIELD, STAGE } from '../labels';
+import { FIELD, LOST, STAGE } from '../labels';
 import { colon, tr } from '../i18n';
 defineProps<{ changes: Change[] }>();
 const name = (c: Change) => [c.item, FIELD[c.field] ?? c.field].filter(Boolean).join(' · ');
-const text = (c: Change, v: string) => (c.field === 'stage' && STAGE[v]?.[0]) || v || tr('空');
+const text = (c: Change, v: string) => (c.field === 'stage' && STAGE[v]?.[0]) || (c.field === 'lost_reason' && LOST[v]) || v || tr('空');
 </script>
 
 <template>

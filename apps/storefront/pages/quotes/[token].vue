@@ -10,6 +10,7 @@ const data = await usePage(`quote-${token}`, () => api<BuyerQuote>(`/api/quotes/
 const q = computed(() => data.value!);
 const mode = ref<'view' | 'accept' | 'decline' | 'counter'>('view');
 const reason = ref('');
+const lostReason = ref('');
 const busy = ref(false);
 const error = ref('');
 
@@ -101,7 +102,7 @@ async function answer(action: 'accept' | 'decline') {
   busy.value = true;
   error.value = '';
   try {
-    data.value = await api<BuyerQuote>(`/api/quotes/${token}/${action}`, { method: 'POST', body: { revision: q.value.revision, reason: reason.value } });
+    data.value = await api<BuyerQuote>(`/api/quotes/${token}/${action}`, { method: 'POST', body: { revision: q.value.revision, reason: reason.value, ...(action === 'decline' && lostReason.value ? { lostReason: lostReason.value } : {}) } });
   } catch (e) {
     error.value = errorText(e);
     // Show whatever is current now, e.g. a newer revision.
@@ -230,7 +231,8 @@ useHead({
         <div class="mt-4 flex gap-3"><button class="btn" :disabled="busy" @click="answer('accept')">{{ t('quote.accept') }}</button><button class="btn-ghost" @click="mode = 'view'">{{ t('quote.back') }}</button></div>
       </div>
       <form v-else @submit.prevent="answer('decline')">
-        <label class="block text-sm font-medium">{{ t('quote.declineReason') }}<textarea v-model="reason" rows="2" maxlength="1000" class="field mt-1" /></label>
+        <label class="block text-sm font-medium">{{ t('quote.declineReason') }}<select v-model="lostReason" class="field mt-1"><option value="">{{ t('quote.lost.none') }}</option><option v-for="r in ['price', 'lead_time', 'competitor', 'other']" :key="r" :value="r">{{ t(`quote.lost.${r}`) }}</option></select></label>
+        <label class="mt-3 block text-sm font-medium">{{ t('quote.declineNote') }}<textarea v-model="reason" rows="2" maxlength="1000" class="field mt-1" /></label>
         <div class="mt-4 flex gap-3"><button class="btn" :disabled="busy">{{ t('quote.confirmDecline') }}</button><button type="button" class="btn-ghost" @click="mode = 'view'">{{ t('quote.back') }}</button></div>
       </form>
     </section>

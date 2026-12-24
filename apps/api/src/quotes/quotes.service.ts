@@ -4,7 +4,7 @@ import {
   compareMoney, computeTotals, formatMoney, subMoney,
   type Change, type QuoteKind, type SampleCredit, type AdminQuote, type AdminQuoteSummary, type BuyerQuote, type CounterOffer, type OrderProgress, type Locale, type Money, type Page, type QuoteEventView, type QuoteLineView, type QuoteStatus, type QuoteSummary,
 } from '@quotehound/shared';
-import { fromUnits, INCOTERMS, STANDARD_TIER, toUnits, type PriceHistory } from '@quotehound/shared';
+import { fromUnits, INCOTERMS, STANDARD_TIER, toUnits, type LostReason, type PriceHistory } from '@quotehound/shared';
 import { diff, noteChanges } from '../auth/audit';
 import { tierOf, type Customer } from '../auth/sessions';
 import { canSeePrice, CatalogService } from '../catalog/catalog.service';
@@ -26,6 +26,7 @@ const VISIT_MS = 30 * 60_000;
 type LineRow = Selectable<QuoteLinesTable>;
 
 const isOpen = (o: CounterOffer | null): boolean => !!o && !o.answer;
+const LOST_TEXT: Record<LostReason, string> = { price: '价格 / Price', lead_time: '交期 / Lead time', competitor: '选择了其他供应商 / Chose another supplier', no_reply: '无回复 / No reply', other: '其他 / Other' };
 /** Accepted and not completed. Alias `q`. */
 const openOrder = sql<boolean>`(q.status = 'accepted' AND COALESCE(q.stage, '') <> 'completed')`;
 
@@ -380,7 +381,7 @@ export class QuotesService {
         customerId: q.customer_id, account: customer?.email ?? null, tier: customer ? tierOf(customer) : STANDARD_TIER, taxExempt: !!customer?.tax_exempt,
         email: q.guest_email ?? '', name: q.guest_name, company: q.guest_company, country: q.guest_country, phone: q.guest_phone,
       },
-      locale: asLocale(q.locale), internalNote: q.internal_note, followUpOn: q.follow_up_on, followUpNote: q.follow_up_note, sampleQuote: sample ?? null, copiedFrom: copied ?? null,
+      locale: asLocale(q.locale), internalNote: q.internal_note, followUpOn: q.follow_up_on, followUpNote: q.follow_up_note, sampleQuote: sample ?? null, copiedFrom: copied ?? null, lostReason: q.lost_reason,
       views: { count: q.view_count, firstAt: q.first_viewed_at?.toISOString() ?? null, lastAt: q.last_viewed_at?.toISOString() ?? null }, sourcePage: q.source_page, referrer: q.referrer,
       utm: parseJson<Record<string, string> | null>(q.utm, null), buyerUrl: buyerUrl(q),
       events: events.map((e): QuoteEventView => ({ id: e.id, actor: e.actor, admin: e.admin_name, type: e.type, data: parseJson<Record<string, unknown> | null>(e.data, null), createdAt: e.created_at.toISOString() })),
@@ -388,7 +389,7 @@ export class QuotesService {
     };
   }
 
-  async list(q: { page: number; pageSize: number; q?: string; status?: QuoteStatus; customerId?: number; kind?: QuoteKind; view?: 'followup' | 'orders'; sentOnly?: boolean }): Promise<Page<AdminQuoteSummary>> {
+  async list(q: { page: number; pageSize: number; q?: string; status?: QuoteStatus; customerId?: number; kind?: QuoteKind; view?: 'followup' | 'orders' | 'unmarked'; sentOnly?: boolean }): Promise<Page<AdminQuoteSummary>> {
     await this.expireDue();
     const now = today((await this.settings.site()).timezone);
     let query = this.db.selectFrom('quote_requests as q');
@@ -396,6 +397,7 @@ export class QuotesService {
     if (q.kind) query = query.where('q.kind', '=', q.kind);
     if (q.view === 'followup') query = query.where(await this.followUps.filter());
     if (q.view === 'orders') query = query.where(openOrder);
+    if (q.view === 'unmarked') query = query.where('q.status', 'in', ['declined', 'expired']).where('q.revision', '>', 0).where('q.kind', '=', 'bulk').where('q.lost_reason', 'is', null);
     // A copy is the merchant's own preparation until it is sent.
     if (q.sentOnly) query = query.where((eb) => eb.or([eb('q.copied_from_id', 'is', null), eb('q.revision', '>', 0)]));
     if (q.customerId) query = query.where('q.customer_id', '=', q.customerId);
@@ -422,7 +424,7 @@ export class QuotesService {
           id: r.id, kind: r.kind, number: r.number, token: r.access_token, status: r.status, createdAt: r.created_at.toISOString(), currency: r.currency, total: r.total_amount,
           lineCount: Number(r.n), validUntil: r.valid_until, paymentStatus: pi?.paymentStatus ?? null, overdue: pi?.overdue ?? false,
           email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on, stage: r.status === 'accepted' ? r.stage : null, countered: isOpen(this.offer(r)),
-          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count, lastViewedAt: r.last_viewed_at?.toISOString() ?? null, followUps: reasons.get(r.id) ?? [],
+          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count, lastViewedAt: r.last_viewed_at?.toISOString() ?? null, followUps: reasons.get(r.id) ?? [], lostReason: r.lost_reason,
         };
       }),
       page: q.page, pageSize: q.pageSize, total: Number(count.n),
@@ -442,7 +444,7 @@ export class QuotesService {
     const list = await this.list({ page, pageSize, customerId, sentOnly: true });
     return {
       ...list,
-      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, lastViewedAt: _a, followUps: _r, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
+      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, lastViewedAt: _a, followUps: _r, lostReason: _w, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
     };
   }
 
@@ -510,7 +512,7 @@ export class QuotesService {
         .updateTable('quote_requests')
         .set({
           ...header, subtotal_amount: totals.subtotal, tax_amount: totals.tax, sample_quote_id: input.sampleQuoteId, internal_note: input.internalNote,
-          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), counter_offer: null, counter_answer: null, counter_answered_at: null, ship_on: null, arrive_on: null, carrier: null, tracking_number: null, tracking_url: null, progress_at: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
+          ...(input.send ? { status: 'quoted' as const, revision: q.revision + 1, quoted_at: new Date(), lost_reason: null, counter_offer: null, counter_answer: null, counter_answered_at: null, ship_on: null, arrive_on: null, carrier: null, tracking_number: null, tracking_url: null, progress_at: null, view_count: 0, first_viewed_at: null, last_viewed_at: null } : {}),
         })
         .where('id', '=', id)
         .execute();
@@ -586,9 +588,9 @@ export class QuotesService {
   // -------------------------------------------------------------- responses
 
   /** Buyer answers through the link; `revision` proves which prices they saw. */
-  async respond(token: string, answer: 'accepted' | 'declined', revision: number, reason: string | null): Promise<void> {
+  async respond(token: string, answer: 'accepted' | 'declined', revision: number, reason: string | null, lostReason: LostReason | null = null): Promise<void> {
     const q = await this.byToken(token);
-    await this.close(q.id, answer, 'customer', revision, reason);
+    await this.close(q.id, answer, 'customer', revision, reason, lostReason);
   }
 
   /**
@@ -722,12 +724,26 @@ export class QuotesService {
   }
 
   /** Merchant records an answer received by phone or email, or turns an inquiry down. */
-  async mark(id: number, answer: 'accepted' | 'declined', reason: string | null): Promise<void> {
+  async mark(id: number, answer: 'accepted' | 'declined', reason: string | null, lostReason: LostReason | null): Promise<void> {
     await this.expireDue();
-    await this.close(id, answer, 'merchant', null, reason);
+    await this.close(id, answer, 'merchant', null, reason, lostReason);
   }
 
-  private async close(id: number, answer: 'accepted' | 'declined', actor: 'customer' | 'merchant', revision: number | null, reason: string | null): Promise<void> {
+  /** Staff learn the reason later, or correct what the buyer chose. */
+  async setLostReason(id: number, lostReason: LostReason | null): Promise<void> {
+    await this.expireDue();
+    await this.db.transaction().execute(async (trx) => {
+      const q = await this.lock(trx, id);
+      if (!q.revision || (q.status !== 'declined' && q.status !== 'expired')) throw new ConflictException('Only a declined or expired quotation has a reason for losing it');
+      const changes = diff(q, { lost_reason: lostReason });
+      if (!changes.length) return;
+      noteChanges(changes);
+      await trx.updateTable('quote_requests').set({ lost_reason: lostReason }).where('id', '=', id).execute();
+      await addEvent(trx, id, 'merchant', 'lost_reason', { lostReason });
+    });
+  }
+
+  private async close(id: number, answer: 'accepted' | 'declined', actor: 'customer' | 'merchant', revision: number | null, reason: string | null, why: LostReason | null): Promise<void> {
     const site = await this.settings.site();
     await this.db.transaction().execute(async (trx) => {
       const q = await this.lock(trx, id);
@@ -736,8 +752,10 @@ export class QuotesService {
       if (revision !== null && revision !== q.revision) {
         throw new ConflictException({ message: 'The quotation was updated; please review the new version', code: 'revised' });
       }
-      await trx.updateTable('quote_requests').set({ status: answer, counter_offer: null }).where('id', '=', id).execute();
-      await addEvent(trx, id, actor, answer, { ...(reason ? { reason } : {}), ...(q.total_amount && !turnDown ? { total: formatMoney(q.total_amount, q.currency) } : {}) });
+      // Turning down an inquiry is our decision, not a lost quotation.
+      const lostReason = answer === 'declined' && !turnDown ? why : null;
+      await trx.updateTable('quote_requests').set({ status: answer, counter_offer: null, lost_reason: lostReason }).where('id', '=', id).execute();
+      await addEvent(trx, id, actor, answer, { ...(lostReason ? { lostReason } : {}), ...(reason ? { reason } : {}), ...(q.total_amount && !turnDown ? { total: formatMoney(q.total_amount, q.currency) } : {}) });
       if (actor === 'customer') {
         const heading = answer === 'accepted' ? `报价已接受 / Quotation accepted: ${q.number}` : `报价被拒绝 / Quotation declined: ${q.number}`;
         await this.mail.queue(trx, {
@@ -745,7 +763,7 @@ export class QuotesService {
           replyTo: q.guest_email,
           subject: heading,
           html: layout({
-            siteName: site.siteName, heading, paragraphs: [reason ?? ''],
+            siteName: site.siteName, heading, paragraphs: [[lostReason && LOST_TEXT[lostReason], reason].filter(Boolean).join('\n')],
             rows: [['Customer', q.guest_company ?? q.guest_email ?? ''], ['Total', q.total_amount ? formatMoney(q.total_amount, q.currency) : '']],
             button: { label: '打开 / Open', url: `${env.appUrl}/admin/quotes/${id}` },
           }),

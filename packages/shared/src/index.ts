@@ -282,6 +282,10 @@ export interface CustomerOverview {
   unlinked: number;
   lastInquiryAt: string | null;
   lastView: { quoteId: number; number: string; at: string } | null;
+  /** Bulk inquiries of all time. */
+  funnel: Funnel;
+  lost: LostReasons;
+  daysToPay: number | null;
 }
 
 export type TimelineFilter = 'quotes' | 'mail' | 'notes';
@@ -426,6 +430,7 @@ export interface AdminQuoteSummary extends QuoteSummary {
   lastViewedAt: string | null;
   /** Why it needs attention, most urgent first; empty when it does not. */
   followUps: FollowUp[];
+  lostReason: LostReason | null;
 }
 
 export type FollowUpReason = 'overdue' | 'counter' | 'pending' | 'date' | 'expiring' | 'ship_late' | 'unanswered' | 'unopened' | 'sample' | 'due';
@@ -480,7 +485,39 @@ export interface InboundEmail {
 }
 export interface ImapState { checkedAt: string | null; error: string | null }
 
-export interface Funnel { inquiries: number; quoted: number; accepted: number }
+/** Why a quotation did not become an order. */
+export const LOST_REASONS = ['price', 'lead_time', 'competitor', 'no_reply', 'other'] as const;
+export type LostReason = (typeof LOST_REASONS)[number];
+
+/** Steps of the same inquiries. `deposit`: the first payment term is paid; `paid`: all are. */
+export interface Funnel {
+  inquiries: number;
+  quoted: number;
+  accepted: number;
+  deposit: number;
+  paid: number;
+  /** Average days from the step before; null when no case is known. */
+  days: Record<'quoted' | 'accepted' | 'deposit' | 'paid', number | null>;
+}
+export interface LostReasons { total: number; unmarked: number; reasons: Array<{ reason: LostReason; count: number }> }
+
+export const CUSTOMER_SORTS = ['amount', 'inquiries', 'rate', 'speed'] as const;
+export type CustomerSort = (typeof CUSTOMER_SORTS)[number];
+export interface CustomerSales {
+  email: string;
+  company: string | null;
+  inquiries: number;
+  quoted: number;
+  accepted: number;
+  amounts: Array<{ currency: string; amount: Money }>;
+  /** Average days from the order to the last payment, over orders paid in full. */
+  daysToPay: number | null;
+}
+export interface CustomerRanking extends Page<CustomerSales> {
+  /** The one `amount` ranks by, and all there are orders in. */
+  currency: string;
+  currencies: string[];
+}
 export interface Dashboard {
   from: string;
   to: string;
@@ -489,7 +526,7 @@ export interface Dashboard {
   samples: number;
   trend: Array<{ from: string; to: string; inquiries: number; accepted: number }>;
   money: Array<{ currency: string; invoiced: Money; paid: Money; overdue: Money }>;
-  customers: Array<{ email: string; company: string | null; customerId: number | null; inquiries: number; accepted: number; amounts: Array<{ currency: string; amount: Money }> }>;
+  lost: LostReasons;
 }
 
 export interface QuoteEventView {
@@ -523,6 +560,7 @@ export interface AdminQuote extends BuyerQuote {
   /** Sample order credited on this quotation. */
   sampleQuote: { id: number; number: string } | null;
   copiedFrom: { id: number; number: string } | null;
+  lostReason: LostReason | null;
   /** Visits of the buyer since the current revision was sent. */
   views: { count: number; firstAt: string | null; lastAt: string | null };
   sourcePage: string | null;

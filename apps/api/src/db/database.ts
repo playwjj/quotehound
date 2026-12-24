@@ -1,5 +1,6 @@
 import { Kysely, MysqlDialect, type ColumnType, type Generated, type Transaction } from 'kysely';
 import { createPool } from 'mysql2';
+import type { LostReason } from '@quotehound/shared';
 
 // Money columns are DECIMAL in MariaDB; mysql2 returns them as strings,
 // which matches the shared `Money` type. Never parse money into floats.
@@ -170,6 +171,7 @@ export interface QuoteRequestsTable {
   follow_up_on: Later<string>;
   follow_up_note: Later<string>;
   counter_offer: Later<string>;
+  lost_reason: Later<LostReason>;
   view_count: Generated<number>;
   first_viewed_at: Later<Date>;
   last_viewed_at: Later<Date>;

@@ -1,15 +1,18 @@
 import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import { addMoney, compareMoney, fromUnits, subMoney, toUnits, type Dashboard, type Money } from '@quotehound/shared';
+import { addMoney, compareMoney, CUSTOMER_SORTS, fromUnits, subMoney, toUnits, type CustomerRanking, type Dashboard, type Money } from '@quotehound/shared';
 import { AdminGuard } from '../auth/sessions';
-import { zod } from '../common/http';
+import { f, zod } from '../common/http';
 import { addDays, today } from '../common/util';
 import { DB, type Db } from '../db/database';
 import { QuotesService } from '../quotes/quotes.service';
 import { SettingsService } from '../settings/settings.service';
+import { SalesService } from './sales.service';
 
-const Period = z.object({ days: z.enum(['30', '90', '365']).default('30').transform(Number) });
+const days = z.enum(['30', '90', '365']).default('30').transform(Number);
+const Period = z.object({ days });
+const RankingQuery = f.page.extend({ days, sort: z.enum(CUSTOMER_SORTS).default('amount'), currency: z.preprocess((v) => v || undefined, f.currency.optional()) });
 
 /**
  * Follows the inquiries received in the period to their present state, so the
@@ -19,7 +22,7 @@ const Period = z.object({ days: z.enum(['30', '90', '365']).default('30').transf
 @Controller('api/admin/dashboard')
 @UseGuards(AdminGuard)
 export class DashboardController {
-  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly quotes: QuotesService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly quotes: QuotesService, private readonly sales: SalesService) {}
 
   @Get()
   async get(@Query(zod(Period)) { days }: z.output<typeof Period>): Promise<Dashboard> {
@@ -28,23 +31,15 @@ export class DashboardController {
     const to = today(timezone);
     const from = addDays(to, 1 - days);
     const before = addDays(from, -days);
-    const rows = (
-      await this.db
-        .selectFrom('quote_requests')
-        .select(['kind', 'status', 'revision', 'currency', 'total_amount', 'guest_email', 'guest_company', 'customer_id', 'created_at'])
+    // A day of margin on the UTC column; the merchant's calendar decides below.
+    const since = new Date(`${addDays(before, -1)}T00:00:00Z`);
+    const [all, sampleRows] = await Promise.all([
+      this.sales.facts(sql<boolean>`q.created_at >= ${since}`),
+      this.db.selectFrom('quote_requests').select('created_at').where('kind', '=', 'sample').where('created_at', '>=', since)
         // A copy counts once it was sent; until then it is the merchant's own preparation.
-        .where((eb) => eb.or([eb('copied_from_id', 'is', null), eb('revision', '>', 0)]))
-        // A day of margin on the UTC column; the merchant's calendar decides below.
-        .where('created_at', '>=', new Date(`${addDays(before, -1)}T00:00:00Z`))
-        .orderBy('id')
-        .execute()
-    ).map((r) => ({ ...r, day: today(timezone, r.created_at) }));
-    const bulk = rows.filter((r) => r.kind === 'bulk' && r.day >= from);
-    const funnel = (list: typeof rows) => ({
-      inquiries: list.length,
-      quoted: list.filter((r) => r.revision > 0).length,
-      accepted: list.filter((r) => r.status === 'accepted').length,
-    });
+        .where((eb) => eb.or([eb('copied_from_id', 'is', null), eb('revision', '>', 0)])).execute(),
+    ]);
+    const bulk = all.filter((r) => r.day >= from);
 
     // Buckets: days, weeks or months, whichever stays readable.
     const step = days === 30 ? 1 : days === 90 ? 7 : 0;
@@ -56,35 +51,33 @@ export class DashboardController {
     }
     const trend = starts.map((start, i) => {
       const end = starts[i + 1] ?? '9999';
-      const { inquiries, accepted } = funnel(bulk.filter((r) => r.day >= start && r.day < end));
-      return { from: start, to: starts[i + 1] ? addDays(starts[i + 1]!, -1) : to, inquiries, accepted };
+      const list = bulk.filter((r) => r.day >= start && r.day < end);
+      return { from: start, to: starts[i + 1] ? addDays(starts[i + 1]!, -1) : to, inquiries: list.length, accepted: list.filter((r) => r.accepted).length };
     });
-
-    const buyers = new Map<string, Dashboard['customers'][number]>();
-    for (const r of bulk) {
-      const email = r.guest_email ?? '';
-      const b = buyers.get(email) ?? { email, company: null, customerId: null, inquiries: 0, accepted: 0, amounts: [] };
-      b.company = r.guest_company ?? b.company;
-      b.customerId = r.customer_id ?? b.customerId;
-      b.inquiries++;
-      if (r.status === 'accepted') {
-        b.accepted++;
-        const sum = b.amounts.find((a) => a.currency === r.currency);
-        if (sum) sum.amount = addMoney(sum.amount, r.total_amount ?? '0');
-        else b.amounts.push({ currency: r.currency, amount: r.total_amount ?? '0.0000' });
-      }
-      buyers.set(email, b);
-    }
 
     return {
       from, to,
-      current: funnel(bulk),
-      previous: funnel(rows.filter((r) => r.kind === 'bulk' && r.day >= before && r.day < from)),
-      samples: rows.filter((r) => r.kind === 'sample' && r.day >= from).length,
+      current: this.sales.funnel(bulk),
+      previous: this.sales.funnel(all.filter((r) => r.day >= before && r.day < from)),
+      samples: sampleRows.filter((r) => today(timezone, r.created_at) >= from).length,
       trend,
       money: await this.collection(from, timezone, to),
-      customers: [...buyers.values()].sort((a, b) => b.accepted - a.accepted || b.inquiries - a.inquiries || a.email.localeCompare(b.email)).slice(0, 10),
+      lost: this.sales.lost(bulk),
     };
+  }
+
+  @Get('customers')
+  async customers(@Query(zod(RankingQuery)) q: z.output<typeof RankingQuery>): Promise<CustomerRanking> {
+    await this.quotes.expireDue();
+    const site = await this.settings.site();
+    const from = addDays(today(site.timezone), 1 - q.days);
+    const facts = (await this.sales.facts(sql<boolean>`q.created_at >= ${new Date(`${addDays(from, -1)}T00:00:00Z`)}`)).filter((r) => r.day >= from);
+    const currencies = [...new Set(facts.filter((x) => x.accepted).map((x) => x.currency))].sort();
+    // The shop's own currency, unless there are only orders in others.
+    const usual = currencies.includes(site.currency) ? site.currency : currencies[0] ?? site.currency;
+    const currency = q.currency && currencies.includes(q.currency) ? q.currency : usual;
+    const all = this.sales.customers(facts, q.sort, currency);
+    return { data: all.slice((q.page - 1) * q.pageSize, q.page * q.pageSize), page: q.page, pageSize: q.pageSize, total: all.length, currency, currencies };
   }
 
   /** Proformas issued in the period, and how much of them is paid. */

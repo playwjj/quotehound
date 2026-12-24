@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { INCOTERMS, ORDER_STAGES, QUOTE_STATUSES } from '@quotehound/shared';
+import { INCOTERMS, LOST_REASONS, ORDER_STAGES, QUOTE_STATUSES } from '@quotehound/shared';
 import { AdminGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
 import { Roles } from '../auth/roles';
 import { f, RateLimiter, zod } from '../common/http';
@@ -38,13 +38,15 @@ const InquiryBody = z.preprocess((v) => {
   return { ...b, name: b.name ?? b.contactName, company: b.company ?? b.companyName };
 }, InquiryFields);
 const AnswerBody = z.object({ revision: z.number().int().min(1), reason: f.optionalText(1000) });
+const lostReason = z.enum(LOST_REASONS).nullish().transform((v) => v ?? null);
+const DeclineBody = AnswerBody.extend({ lostReason: z.enum(LOST_REASONS).exclude(['no_reply']).nullish().transform((v) => v ?? null) });
 const CounterBody = z.object({
   revision: z.number().int().min(1),
   note: f.optionalText(1000),
   lines: z.array(z.object({ lineId: f.id, qty, unitPrice: f.money.refine((v) => Number(v) > 0, 'must be greater than zero') })).max(200),
 });
 const SeenBody = z.object({ revision: z.number().int().min(0) });
-const MarkBody = z.object({ answer: z.enum(['accepted', 'declined']), reason: f.optionalText(1000) });
+const MarkBody = z.object({ answer: z.enum(['accepted', 'declined']), reason: f.optionalText(1000), lostReason });
 const QuoteBody = z.object({
   currency: f.currency,
   incoterm: z.preprocess((v) => v || null, z.enum(INCOTERMS).nullable()),
@@ -80,7 +82,7 @@ const QuoteBody = z.object({
   send: z.boolean(),
   revision: z.number().int().min(0),
 });
-const ListQuery = f.page.extend({ status: z.enum(QUOTE_STATUSES).optional(), customerId: f.id.optional(), kind: z.enum(['bulk', 'sample']).optional(), view: z.enum(['followup', 'orders']).optional() });
+const ListQuery = f.page.extend({ status: z.enum(QUOTE_STATUSES).optional(), customerId: f.id.optional(), kind: z.enum(['bulk', 'sample']).optional(), view: z.enum(['followup', 'orders', 'unmarked']).optional() });
 const KeepBody = z.object({ at: z.string().max(40), note: f.optionalText(1000) });
 const ProgressBody = z.object({
   stage: z.preprocess((v) => v || null, z.enum(ORDER_STAGES).nullable()),
@@ -126,8 +128,8 @@ export class BuyerQuotesController {
 
   @Post('quotes/:token/decline')
   @HttpCode(200)
-  async decline(@Param('token') token: string, @Body(zod(AnswerBody)) b: z.output<typeof AnswerBody>) {
-    await this.quotes.respond(token, 'declined', b.revision, b.reason);
+  async decline(@Param('token') token: string, @Body(zod(DeclineBody)) b: z.output<typeof DeclineBody>) {
+    await this.quotes.respond(token, 'declined', b.revision, b.reason, b.lostReason);
     return this.quotes.buyerView(token);
   }
 
@@ -215,7 +217,14 @@ export class AdminQuotesController {
   @Post(':id/mark')
   @Roles('sales')
   async mark(@Param('id', ParseIntPipe) id: number, @Body(zod(MarkBody)) b: z.output<typeof MarkBody>) {
-    await this.quotes.mark(id, b.answer, b.reason);
+    await this.quotes.mark(id, b.answer, b.reason, b.lostReason);
+    return this.quotes.adminView(id);
+  }
+
+  @Put(':id/lost-reason')
+  @Roles('sales')
+  async lostReason(@Param('id', ParseIntPipe) id: number, @Body(zod(z.object({ lostReason }))) b: { lostReason: z.output<typeof lostReason> }) {
+    await this.quotes.setLostReason(id, b.lostReason);
     return this.quotes.adminView(id);
   }
 

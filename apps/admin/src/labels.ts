@@ -14,7 +14,7 @@ export const PRICE_VISIBILITY: Record<string, string> = { public: tr('公开价'
 export const INVOICE: Record<string, string> = { proforma: tr('形式发票'), commercial: tr('商业发票') };
 export const EVENT: Record<string, string> = {
   submitted: tr('提交询价@event'), quoted: tr('发送报价@event'), accepted: tr('接受报价@event'), declined: tr('拒绝@event'), expired: tr('报价过期@event'), invoice_issued: tr('开具发票@event'), invoice_voided: tr('作废发票@event'),
-  payment_recorded: tr('登记收款@event'), payment_removed: tr('删除收款@event'), due_reminder: tr('发送到期提醒@event'), overdue_reminder: tr('发送逾期提醒@event'), draft_saved: tr('修改报价草稿@event'), email_received: tr('来信@event'), message_sent: tr('发送邮件@event'), countered: tr('还价@event'), viewed: tr('首次查看报价@event'), expiry_reminder: tr('发送报价到期提醒@event'), copied: tr('复制自@event'), counter_declined: tr('维持原价@event'), progress: tr('更新订单进度@event'),
+  payment_recorded: tr('登记收款@event'), payment_removed: tr('删除收款@event'), due_reminder: tr('发送到期提醒@event'), overdue_reminder: tr('发送逾期提醒@event'), draft_saved: tr('修改报价草稿@event'), email_received: tr('来信@event'), message_sent: tr('发送邮件@event'), countered: tr('还价@event'), viewed: tr('首次查看报价@event'), expiry_reminder: tr('发送报价到期提醒@event'), lost_reason: tr('修改流失原因@event'), copied: tr('复制自@event'), counter_declined: tr('维持原价@event'), progress: tr('更新订单进度@event'),
 };
 /** Entries of a customer's history that belong to no quotation. */
 export const ACTIVITY: Record<string, string> = {
@@ -26,6 +26,8 @@ export const MAIL: Record<string, [string, Tag]> = { queued: [tr('等待发送')
 export const FOLLOW_UP: Record<string, string> = {
   overdue: tr('付款逾期'), counter: tr('客户还价，待回复'), pending: tr('尚未报价'), date: tr('跟进日期已到'), expiring: tr('报价即将到期'), ship_late: tr('已过发货日期'), unanswered: tr('客户尚未回复'), unopened: tr('客户未打开报价'), sample: tr('样品寄出后无反馈'),
 };
+/** Why a quotation was lost. */
+export const LOST: Record<string, string> = { price: tr('价格@lost'), lead_time: tr('交期'), competitor: tr('选择了其他供应商'), no_reply: tr('无回复'), other: tr('其他@lost') };
 export const ACTOR: Record<string, string> = { customer: tr('客户@one'), merchant: tr('商家'), system: tr('系统') };
 export const currencies = [...CURRENCIES];
 export const incoterms = [...INCOTERMS];
@@ -51,12 +53,13 @@ export const FIELD: Record<string, string> = {
   price_visibility: tr('价格可见'), visibility: tr('商品可见'), status: tr('状态'), description: tr('描述'), translations: tr('中文内容'), slug: tr('网址别名'), discount_pct: tr('整表折扣 %'), tiers: tr('阶梯价'), tier: tr('等级'),
   approval_status: tr('审核'), tax_exempt: tr('免税'), merchant_note: tr('内部备注'), contact_name: tr('联系人'), company_name: tr('公司'), country: tr('国家/地区'), phone: tr('电话'), role: tr('角色'), email: tr('邮箱'), bankAccounts: tr('收款账户'),
   ids: tr('商品编号'), hs_code: tr('HS 编码'), origin_country: tr('原产地'), net_weight_kg: tr('净重'), gross_weight_kg: tr('毛重'), category_id: tr('分类'), sort_order: tr('排序'), seo_title: tr('SEO 标题'), seo_description: tr('SEO 描述'),
-  email_verified_at: tr('邮箱已验证'), two_factor: tr('两步验证'), import: tr('导入'), mailRetentionDays: tr('邮件保留天数'), auditRetentionDays: tr('操作记录保留天数'), stage: tr('订单进度'), ship_on: tr('发货日期'), arrive_on: tr('预计到达'), carrier: tr('承运商'), tracking_number: tr('运单号'), tracking_url: tr('查询链接'), customer_note: tr('跟进记录'),
+  email_verified_at: tr('邮箱已验证'), two_factor: tr('两步验证'), import: tr('导入'), mailRetentionDays: tr('邮件保留天数'), auditRetentionDays: tr('操作记录保留天数'), stage: tr('订单进度'), ship_on: tr('发货日期'), arrive_on: tr('预计到达'), carrier: tr('承运商'), tracking_number: tr('运单号'), tracking_url: tr('查询链接'), customer_note: tr('跟进记录'), lost_reason: tr('流失原因'),
 };
 const ACTION: Record<string, string> = {
   'POST auth/login': tr('登录@action'), 'POST auth/two-factor': tr('开启两步验证@action'), 'POST auth/two-factor/off': tr('关闭两步验证@action'), 'DELETE admins/:id/two-factor': tr('关闭员工的两步验证@action'), 'POST products/import': tr('导入商品@action'), 'POST price-lists/:id/import': tr('导入价目表@action'), 'PUT auth/password': tr('修改密码@action'), 'PUT quotes/:id': tr('修改报价@action'), 'PUT quotes/:id/internal-note': tr('修改内部备注@action'), 'PUT quotes/:id/follow-up': tr('设置跟进@action'), 'POST quotes/:id/mark': tr('代客户答复@action'), 'POST quotes/:id/copy': tr('复制报价单@action'), 'POST quotes/:id/counter/decline': tr('维持原价@action'), 'PUT quotes/:id/progress': tr('更新订单进度@action'),
   'POST quotes/:id/message': tr('给客户发邮件@action'), 'POST quotes/:id/ai/reply': tr('AI 起草回复@action'), 'POST quotes/:id/ai/prices': tr('AI 建议价格@action'), 'POST ai/translate': tr('AI 翻译@action'), 'POST invoices/proforma': tr('开形式发票@action'),
   'POST invoices/commercial': tr('开商业发票@action'), 'POST invoices/:id/void': tr('作废发票@action'), 'POST invoices/:id/payments': tr('登记收款@action'), 'DELETE payments/:id': tr('删除收款@action'), 'PUT settings': tr('修改设置@action'), 'PATCH products': tr('批量修改商品@action'),
+  'PUT quotes/:id/lost-reason': tr('修改流失原因@action'),
   'POST customers/notes': tr('添加跟进记录@action'), 'DELETE customers/notes/:id': tr('删除跟进记录@action'),
   'PUT price-lists/:id/entries': tr('修改阶梯价@action'), 'POST inbound/:id/convert': tr('邮件转询价单@action'), 'POST inbound': tr('粘贴邮件询价@action'), 'POST inbound/check': tr('收取邮件@action'), 'POST settings/test-email': tr('发送测试邮件@action'), 'POST cataloghound/sync': tr('同步 CatalogHound@action'),
 };

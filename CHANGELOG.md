@@ -6,6 +6,24 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+### Added
+- Dashboard: funnel from inquiry to quotation, order, deposit and full payment,
+  with the share that gets to each step and the average days it takes. The page of
+  a customer shows the same for that customer.
+- Reasons for lost quotations: price, lead time, another supplier, no reply, other.
+  Customers may choose one when they decline, staff can set it for declined and
+  expired quotations. The dashboard shows how often each occurs; the CSV export has
+  a column for it.
+- The customer ranking lists all customers and sorts by value won, inquiries, win
+  rate or payment speed.
+
+### Changed
+- In the ranking, inquiries of a registered customer count for the account, even if
+  they name another email address.
+- API: `customers` moved from `/api/admin/dashboard` to
+  `/api/admin/dashboard/customers`.
+- The database cannot be moved back to 0.8; make a backup before updating.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added
