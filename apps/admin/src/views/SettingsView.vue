@@ -154,6 +154,10 @@ const removeAdmin = async (a: { id: number; email: string }) => {
             <el-form-item :label="tr('报价发出几天后客户仍未回复')"><el-input-number v-model="s.quotedReminderDays" :min="0" :max="60" /></el-form-item>
             <el-form-item :label="tr('报价到期前几天')"><el-input-number v-model="s.expiringReminderDays" :min="0" :max="60" /></el-form-item>
             <el-form-item :label="tr('样品到达（未填则按发货）几天后没有反馈')"><el-input-number v-model="s.sampleReminderDays" :min="0" :max="180" /></el-form-item>
+            <el-form-item :label="tr('客户多少天没有询价或下单算沉睡')"><el-input-number v-model="s.dormantDays" :min="14" :max="1000" @change="s.lostDays = Math.max(s.lostDays, s.dormantDays + 1)" /></el-form-item>
+            <el-form-item :label="tr('多少天算流失')"><el-input-number v-model="s.lostDays" :min="s.dormantDays + 1" :max="2000" /></el-form-item>
+            <el-form-item :label="tr('沉睡客户')"><el-checkbox v-model="s.dormantReminder">{{ tr('下过单的客户沉睡时提醒我') }}</el-checkbox></el-form-item>
+            <el-form-item :label="tr('预计再次采购前几天提醒我')"><el-input-number v-model="s.reorderReminderDays" :min="0" :max="60" /></el-form-item>
             <el-form-item :label="tr('到期前几天发送付款提醒（0 为到期当天）')"><el-input-number v-model="s.reminderDays" :min="0" :max="60" /></el-form-item>
             <el-form-item :label="tr('汇总邮件发送时间（站点时区）')"><el-select v-model="s.digestHour"><el-option v-for="h in 24" :key="h" :value="h - 1" :label="`${String(h - 1).padStart(2, '0')}:00`" /></el-select></el-form-item>
             <el-form-item :label="tr('报价到期提醒')"><el-checkbox v-model="s.expiryMailCustomer" :disabled="!s.expiringReminderDays">{{ tr('同时发邮件提醒客户，每个版本一次') }}</el-checkbox></el-form-item>

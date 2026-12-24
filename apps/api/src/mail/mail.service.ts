@@ -11,6 +11,9 @@ export interface Mail {
   html: string;
   /** Set on mails to the buyer about a quotation; the customer's history lists them. */
   quoteId?: number;
+  /** For mails nobody asked for: mail programs show their own unsubscribe button (RFC 8058). */
+  unsubscribeUrl?: string | null;
+  attachment?: { name: string; content: Buffer } | null;
 }
 
 /**
@@ -44,6 +47,10 @@ export class MailService {
         status: this.provider ? 'queued' : 'skipped',
         error: null,
         quote_request_id: mail.quoteId ?? null,
+        unsubscribe_url: mail.unsubscribeUrl ?? null,
+        attachment_name: mail.attachment?.name ?? null,
+        // Without a provider it would stay for good.
+        attachment: this.provider ? (mail.attachment?.content ?? null) : null,
         next_attempt_at: new Date(),
         sent_at: null,
       })
@@ -61,18 +68,20 @@ export class MailService {
 
   private async deliver(mail: Mail): Promise<void> {
     const from = process.env.MAIL_FROM!;
+    const headers = mail.unsubscribeUrl ? { 'List-Unsubscribe': `<${mail.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined;
+    const file = mail.attachment;
     if (this.provider === 'resend') {
       const res = await fetch(process.env.RESEND_API_URL ?? 'https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from, to: [mail.to], subject: mail.subject, html: mail.html, reply_to: mail.replyTo ?? undefined }),
+        body: JSON.stringify({ from, to: [mail.to], subject: mail.subject, html: mail.html, reply_to: mail.replyTo ?? undefined, headers, attachments: file ? [{ filename: file.name, content: file.content.toString('base64') }] : undefined }),
         signal: AbortSignal.timeout(20_000),
       });
       if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 300)}`);
       return;
     }
     this.smtp ??= createTransport(process.env.SMTP_URL!, { connectionTimeout: 20_000, socketTimeout: 20_000 } as never);
-    await this.smtp.sendMail({ from, to: mail.to, replyTo: mail.replyTo ?? undefined, subject: mail.subject, html: mail.html });
+    await this.smtp.sendMail({ from, to: mail.to, replyTo: mail.replyTo ?? undefined, subject: mail.subject, html: mail.html, headers, attachments: file ? [{ filename: file.name, content: file.content }] : undefined });
   }
 
   /** Send what is due; failures back off 1, 4, 16… minutes. */
@@ -91,8 +100,8 @@ export class MailService {
       for (const m of due) {
         const attempts = m.attempts + 1;
         try {
-          await this.deliver({ to: m.recipient, replyTo: m.reply_to, subject: m.subject, html: m.html });
-          await this.db.updateTable('emails').set({ status: 'sent', attempts, error: null, sent_at: new Date() }).where('id', '=', m.id).execute();
+          await this.deliver({ to: m.recipient, replyTo: m.reply_to, subject: m.subject, html: m.html, unsubscribeUrl: m.unsubscribe_url, attachment: m.attachment ? { name: m.attachment_name ?? 'attachment', content: m.attachment } : null });
+          await this.db.updateTable('emails').set({ status: 'sent', attempts, error: null, sent_at: new Date(), attachment: null }).where('id', '=', m.id).execute();
         } catch (e) {
           const error = (e as Error).message.slice(0, 512);
           this.log.warn(`Email ${m.id} failed (attempt ${attempts}): ${error}`);

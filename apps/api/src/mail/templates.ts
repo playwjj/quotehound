@@ -9,6 +9,7 @@ export function layout(o: {
   /** Label, value and, if the value is a link, its address. */
   rows?: Array<[string, string, string?]>;
   button?: { label: string; url: string };
+  footer?: { text: string; label: string; url: string };
 }): string {
   const rows = (o.rows ?? [])
     .filter(([, v]) => v)
@@ -21,7 +22,7 @@ export function layout(o: {
     rows && `<table style="font-size:14px;border-collapse:collapse">${rows}</table>`,
     o.button &&
       `<p style="margin-top:20px"><a href="${escapeHtml(o.button.url)}" style="background:#0f4c81;color:#fff;padding:10px 18px;border-radius:4px;text-decoration:none">${escapeHtml(o.button.label)}</a></p>`,
-    `<p style="color:#94a3b8;font-size:13px;margin-top:28px">${escapeHtml(o.siteName)}</p></div>`,
+    `<p style="color:#94a3b8;font-size:13px;margin-top:28px">${escapeHtml(o.siteName)}${o.footer ? `<br>${escapeHtml(o.footer.text)} <a href="${escapeHtml(o.footer.url)}" style="color:#94a3b8">${escapeHtml(o.footer.label)}</a>` : ''}</p></div>`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -76,6 +77,16 @@ export const buyerText = {
     verify: 'Confirm your email address',
     verifyBody: 'Someone, hopefully you, applied for a wholesale account with this address. Confirm it to finish. If it was not you, do not confirm and ignore this email.',
     verifyButton: 'Confirm address',
+    letter: {
+      frame: (name: string, text: string) => `Hello${name && ` ${name}`},\n\n${text}\n\nBest regards`,
+      reorder: 'Time for your next order?',
+      reorderBody: 'Going by your earlier orders, you may need new stock soon. Tell us the items and quantities, and we will prepare a quotation.',
+      dormant: 'Can we help with your next order?',
+      dormantBody: 'It has been a while since your last inquiry. If you are planning a purchase, tell us the items and quantities, and we will prepare a quotation.',
+      browse: 'See our products',
+      why: 'You receive this email because you sent us an inquiry or registered on our site.',
+      unsubscribe: 'Unsubscribe',
+    },
   },
   zh: {
     received: (n: string) => `已收到您的询价单 ${n}`,
@@ -125,5 +136,15 @@ export const buyerText = {
     verify: '确认您的邮箱',
     verifyBody: '有人用此邮箱申请了批发账号。如果是您本人，请点击下方按钮确认；如非本人操作，请不要确认，忽略本邮件即可。',
     verifyButton: '确认邮箱',
+    letter: {
+      frame: (name: string, text: string) => `${name && `${name}，`}您好：\n\n${text}\n\n此致`,
+      reorder: '是否需要补货？',
+      reorderBody: '根据您以往的订单，近期可能需要补货。请告诉我们所需的产品和数量，我们会尽快为您报价。',
+      dormant: '近期有采购计划吗？',
+      dormantBody: '距离您上次询价已有一段时间。如有采购计划，请告诉我们所需的产品和数量，我们会尽快为您报价。',
+      browse: '查看产品',
+      why: '您收到本邮件，是因为您曾向我们询价或在本站注册。',
+      unsubscribe: '退订',
+    },
   },
 } satisfies Record<Locale, Record<string, unknown>>;

@@ -5,9 +5,10 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, attempt, can } from '../api';
 import CustomerEdit from '../components/CustomerEdit.vue';
+import CustomerLetter from '../components/CustomerLetter.vue';
 import EventDetails from '../components/EventDetails.vue';
 import SalesFunnel from '../components/SalesFunnel.vue';
-import { ACTIVITY, ACTOR, ago, APPROVAL, EVENT, LOST, MAIL, time } from '../labels';
+import { ACTIVITY, ACTOR, ago, APPROVAL, contactReason, CUSTOMER_STAGE, EVENT, LOST, MAIL, time } from '../labels';
 import { colon, tr } from '../i18n';
 const route = useRoute();
 const email = computed(() => String(route.query.email ?? ''));
@@ -16,6 +17,11 @@ const list = ref<Page<TimelineEntry> | null>(null);
 const query = reactive({ page: 1, pageSize: 30, filter: '' });
 const loading = ref(false);
 const editing = ref(false);
+const writing = ref(false);
+/** Tags in use, offered while typing. */
+const known = ref<string[]>([]);
+const loadTags = () => attempt(async () => (known.value = (await api.get<Array<{ tag: string }>>('/customers/tags')).map((t) => t.tag)));
+void loadTags();
 const note = ref('');
 const saving = ref(false);
 const name = computed(() => customer.value?.account?.companyName || customer.value?.companyName || email.value);
@@ -35,11 +41,16 @@ watch(email, (v) => {
   void refresh();
 }, { immediate: true });
 
+async function setTags(tags: string[]) {
+  if (!(await attempt(() => api.put('/customers/tags', { email: email.value, tags }), tr('已保存')))) return;
+  customer.value!.tags = tags;
+  await loadTags();
+}
 async function addNote() {
   saving.value = true;
   if (await attempt(() => api.post('/customers/notes', { email: email.value, note: note.value }), tr('已保存'))) {
     note.value = '';
-    await load();
+    await refresh();
   }
   saving.value = false;
 }
@@ -56,9 +67,13 @@ const DOT: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'>
     <div class="page-head">
       <h1>{{ name }}</h1>
       <router-link :to="{ path: '/quotes', query: { q: email } }">{{ tr('查看询价单') }}</router-link>
+      <el-button v-if="can('sales')" :disabled="customer.unsubscribed" :title="customer.unsubscribed ? tr('客户已退订跟进邮件') : undefined" @click="writing = true">{{ tr('写邮件') }}</el-button>
       <el-button v-if="customer.account && can('sales')" :type="customer.account.approvalStatus === 'pending' ? 'primary' : undefined" @click="editing = true">{{ customer.account.approvalStatus === 'pending' ? tr('审核客户') : tr('编辑客户') }}</el-button>
     </div>
     <CustomerEdit v-if="customer.account && can('sales')" v-model="editing" :customer="customer.account" @saved="refresh" />
+
+    <CustomerLetter v-if="can('sales')" v-model="writing" :customer="customer" @sent="refresh" />
+    <el-alert v-if="customer.reason" type="warning" :closable="false" show-icon :title="tr('建议联系：{0}', contactReason(customer))" style="margin-bottom: 16px" />
 
     <section class="panel">
       <el-descriptions :column="3" size="small">
@@ -69,8 +84,12 @@ const DOT: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'>
         <el-descriptions-item :label="tr('客户等级')"><template v-if="customer.account">{{ customer.account.tier }} <el-tag size="small" :type="APPROVAL[customer.account.approvalStatus]![1]">{{ APPROVAL[customer.account.approvalStatus]![0] }}</el-tag> <el-tag v-if="customer.account.taxExempt" size="small">{{ tr('免税') }}</el-tag></template><template v-else>{{ tr('游客') }}</template></el-descriptions-item>
         <el-descriptions-item :label="tr('询价单')">{{ tr('共 {0} 张，进行中 {1}，已接受 {2}', customer.inquiries, customer.open, customer.accepted) }}</el-descriptions-item>
         <el-descriptions-item :label="tr('最近询价')">{{ customer.lastInquiryAt ? ago(customer.lastInquiryAt) : '—' }}</el-descriptions-item>
+        <el-descriptions-item :label="tr('活跃程度')"><el-tag v-if="customer.stage" size="small" :type="CUSTOMER_STAGE[customer.stage]![1]">{{ CUSTOMER_STAGE[customer.stage]![0] }}</el-tag><template v-else>—</template></el-descriptions-item>
+        <el-descriptions-item :label="tr('预计下次下单')">{{ customer.nextOrderOn ? tr('{0}（平均每 {1} 天一次）', customer.nextOrderOn, customer.cycleDays) : '—' }}</el-descriptions-item>
         <el-descriptions-item :label="tr('最近打开报价')"><template v-if="customer.lastView"><span :title="time(customer.lastView.at)">{{ ago(customer.lastView.at) }}</span> · <router-link :to="`/quotes/${customer.lastView.quoteId}`">{{ customer.lastView.number }}</router-link></template><template v-else>—</template></el-descriptions-item>
       </el-descriptions>
+      <div style="display: flex; align-items: center; gap: 4px; margin: 8px 0 0"><span class="muted">{{ tr('标签') }}{{ colon }}</span><el-select v-if="can('sales')" :model-value="customer.tags" multiple filterable allow-create default-first-option :reserve-keyword="false" :multiple-limit="20" size="small" style="width: 420px" :placeholder="tr('输入后按回车，如：价格敏感、要认证')" :aria-label="tr('标签')" @change="setTags"><el-option v-for="t in known" :key="t" :value="t" /></el-select><template v-else>{{ customer.tags.join(' · ') || '—' }}</template></div>
+      <p v-if="customer.unsubscribed" class="muted" style="margin: 8px 0 0">{{ tr('客户已退订跟进邮件；报价、发票等业务邮件不受影响。') }}</p>
       <p v-if="customer.account?.applicationNote" class="pre" style="margin: 8px 0 0"><span class="muted">{{ tr('申请说明：{0}', '') }}</span>{{ customer.account.applicationNote }}</p>
       <p v-if="customer.account?.merchantNote" class="pre" style="margin: 8px 0 0"><span class="muted">{{ tr('内部备注：') }}</span>{{ customer.account.merchantNote }}</p>
       <p v-if="customer.unlinked && customer.account && !customer.account.emailVerified" class="muted" style="margin: 8px 0 0">{{ tr('其中 {0} 张是未登录时提交的，客户在账号里还看不到；邮箱验证后会自动归入账号。', customer.unlinked) }}</p>

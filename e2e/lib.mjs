@@ -59,13 +59,14 @@ export async function signIn(email, code) {
     await a.getByRole('button', { name: '登录' }).click();
   }
 }
-/** Text of the newest mail to an address, read from the outbox (nothing is sent). */
-export async function mailTo(address) {
+/** For what no request can do, such as making something older. */
+export async function query(sql, values) {
   const db = await createConnection(process.env.DATABASE_URL);
   try {
-    const [rows] = await db.query('SELECT html FROM emails WHERE recipient = ? ORDER BY id DESC LIMIT 1', [address]);
-    return rows[0].html;
+    return (await db.query(sql, values))[0];
   } finally {
     await db.end();
   }
 }
+/** Text of the newest mail to an address, read from the outbox (nothing is sent). */
+export const mailTo = async (address) => (await query('SELECT html FROM emails WHERE recipient = ? ORDER BY id DESC LIMIT 1', [address]))[0].html;

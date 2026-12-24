@@ -206,6 +206,14 @@
     "verified": "Thank you, your address is confirmed.",
     "continue": "Go to my account"
   },
+  "unsubscribe": {
+    "title": "Email preferences",
+    "text": "If you unsubscribe, you will no longer receive follow-up emails from us. Emails about your quotations, orders and invoices are not affected.",
+    "button": "Unsubscribe",
+    "done": "Done. You will not receive follow-up emails any more.",
+    "undo": "Undo",
+    "undone": "You will receive follow-up emails again."
+  },
   "blog": {
     "title": "News",
     "empty": "Nothing published yet.",
@@ -239,6 +247,7 @@
     "variant_required": "Choose an option for every item.",
     "below_moq": "An item is below its minimum order quantity.",
     "no_sample": "Samples of this product are not offered.",
+    "bad_link": "This link is not valid. Please use the link in our latest email.",
     "mail_off": "This site cannot send email at the moment. Please contact us.",
     "counter_empty": "Change a price or quantity, or write a message."
   }

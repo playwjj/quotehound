@@ -297,11 +297,20 @@ export interface EmailsTable {
   next_attempt_at: Date;
   /** The quotation a mail to the buyer is about. */
   quote_request_id: Later<number>;
+  /** Only on mails staff wrote to a customer without a quotation. */
+  unsubscribe_url: Later<string>;
+  attachment_name: Later<string>;
+  /** Emptied once the mail is sent. */
+  attachment: Later<Buffer>;
   created_at: Created;
   sent_at: Date | null;
 }
 
 export interface FollowUpNoticesTable { quote_request_id: number; reason: string; occasion: string; created_at: Created }
+
+export interface CustomerTagsTable { email: string; tag: string }
+export interface CustomerNoticesTable { email: string; reason: string; occasion: string; created_at: Created }
+export interface MailPreferencesTable { email: string; token: string; unsubscribed_at: Later<Date>; created_at: Created }
 
 export interface CustomerActivitiesTable {
   id: Generated<number>;
@@ -340,6 +349,9 @@ export interface Database {
   counters: CountersTable;
   customers: CustomersTable;
   customer_activities: CustomerActivitiesTable;
+  customer_tags: CustomerTagsTable;
+  customer_notices: CustomerNoticesTable;
+  mail_preferences: MailPreferencesTable;
   follow_up_notices: FollowUpNoticesTable;
   categories: CategoriesTable;
   products: ProductsTable;

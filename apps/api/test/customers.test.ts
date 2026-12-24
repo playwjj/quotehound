@@ -69,10 +69,10 @@ test('guests are listed once each, without registered customers', async () => {
   await inquire(ctx.client(), 'guest@acme.test', { company: 'Acme New' });
   await register('member@acme.test');
   await inquire(ctx.client(), 'member@acme.test');
-  const g = await admin.ok('GET', '/api/admin/customers/guests');
-  assert.deepEqual(g.data.map((x: any) => [x.email, x.companyName, x.quoteCount]), [['guest@acme.test', 'Acme New', 2], ['other@acme.test', null, 1]]);
+  const g = await admin.ok('GET', '/api/admin/customers/all?kind=guests');
+  assert.deepEqual(g.data.map((x: any) => [x.email, x.companyName, x.inquiries]), [['guest@acme.test', 'Acme New', 2], ['other@acme.test', null, 1]]);
   assert.equal(g.total, 2);
-  assert.deepEqual((await admin.ok('GET', '/api/admin/customers/guests?q=new')).data.map((x: any) => x.email), ['guest@acme.test']);
+  assert.deepEqual((await admin.ok('GET', '/api/admin/customers/all?kind=guests&q=new')).data.map((x: any) => x.email), ['guest@acme.test']);
 });
 
 test('guest inquiries join the account when the address is verified, not before', async () => {

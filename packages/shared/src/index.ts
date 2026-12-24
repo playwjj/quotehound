@@ -189,6 +189,13 @@ export interface SiteSettings {
   expiringReminderDays: number;
   /** Days after a sample arrived, or was shipped if no arrival date is known; 0 = never. */
   sampleReminderDays: number;
+  /** Days without an inquiry or order after which a customer counts as dormant, and as lost. */
+  dormantDays: number;
+  lostDays: number;
+  /** Remind the merchant of customers who have ordered before and are dormant now. */
+  dormantReminder: boolean;
+  /** Days before the expected next order; 0 = never. */
+  reorderReminderDays: number;
   /** Also write to the customer when a quotation is about to expire. */
   expiryMailCustomer: boolean;
   /** Hour of the day, in the site's time zone, from which the daily follow-up mail is sent. */
@@ -256,18 +263,48 @@ export interface AdminCustomer extends CustomerProfile {
   createdAt: string;
 }
 
-/** Somebody who sent inquiries without registering. */
-export interface GuestSummary {
+/**
+ * How active a customer is, by the days since the last inquiry or order. new: one inquiry so far; active: several.
+ * Customers with a known rhythm are given 1.5 times its length before they count as dormant.
+ */
+export const CUSTOMER_STAGES = ['new', 'active', 'dormant', 'lost'] as const;
+export type CustomerStage = (typeof CUSTOMER_STAGES)[number];
+/** Why a customer is worth contacting. reorder: the next order is expected soon. */
+export type ContactReason = 'reorder' | 'dormant';
+
+export interface CustomerCare {
+  /** null: never sent an inquiry. */
+  stage: CustomerStage | null;
+  /** Average days between orders; null with fewer than three order days, or less than two weeks apart. */
+  cycleDays: number | null;
+  nextOrderOn: string | null;
+  reason: ContactReason | null;
+  tags: string[];
+  /** Asked not to receive mails that belong to no quotation. */
+  unsubscribed: boolean;
+}
+
+/** A line of the customer list: accounts, and people who sent inquiries without one. */
+export interface CustomerSummary extends CustomerCare {
   email: string;
+  account: { id: number; tier: string; approvalStatus: ApprovalStatus; emailVerified: boolean } | null;
   contactName: string | null;
   companyName: string | null;
   country: string | null;
-  quoteCount: number;
-  lastInquiryAt: string;
+  phone: string | null;
+  inquiries: number;
+  orders: number;
+  lastInquiryAt: string | null;
+  lastOrderOn: string | null;
+  createdAt: string;
+}
+export interface CustomerList extends Page<CustomerSummary> {
+  /** Customers worth contacting, whatever the filters. */
+  contact: number;
 }
 
 /** A customer, registered or not, identified by the email address. Names are those of the latest inquiry. */
-export interface CustomerOverview {
+export interface CustomerOverview extends CustomerCare {
   email: string;
   account: AdminCustomer | null;
   contactName: string | null;

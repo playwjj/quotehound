@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import type { AdminCustomer, CustomerOverview, CustomerProfile, Locale } from '@quotehound/shared';
+import type { AdminCustomer, CustomerList, CustomerOverview, CustomerProfile, Locale } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CustomerGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
 import { diff, noteChanges } from '../auth/audit';
@@ -18,6 +18,7 @@ import { buyerText, layout } from '../mail/templates';
 import { QuotesService } from '../quotes/quotes.service';
 import { SettingsService } from '../settings/settings.service';
 import { addActivity, linkGuestInquiries } from './activities';
+import { contactFilters, ContactsService, LetterBody, TagsBody } from './contacts.service';
 import { CustomerHistoryService } from './history.service';
 
 const Profile = z.object({ contactName: f.optionalText(128), companyName: f.optionalText(255), country: f.optionalText(64), phone: f.optionalText(64) });
@@ -37,6 +38,8 @@ const AdminBody = Profile.extend({
   emailVerified: z.boolean().optional(),
 });
 const ListQuery = f.page.extend({ approval: z.enum(['pending', 'approved', 'rejected']).optional() });
+
+const ContactsQuery = f.page.extend(contactFilters);
 
 const EmailQuery = z.object({ email: f.email });
 const TimelineQuery = f.page.extend({ email: f.email, filter: z.enum(['quotes', 'mail', 'notes']).optional() });
@@ -249,10 +252,38 @@ export class AccountController {
   }
 }
 
+/** Reached from mails. Opening the link changes nothing, because mail scanners open links on their own. */
+@Controller('api/unsubscribe/:token')
+export class UnsubscribeController {
+  constructor(private readonly contacts: ContactsService, private readonly settings: SettingsService, private readonly limiter: RateLimiter) {}
+
+  /** Mail programs that know no one-click button open the address of the header instead. */
+  @Get()
+  async page(@Param('token') token: string, @Res() res: Response) {
+    res.redirect(302, `${env.appUrl}/${(await this.settings.site()).defaultLocale}/unsubscribe?token=${encodeURIComponent(token)}`);
+  }
+
+  @Post()
+  @HttpCode(200)
+  async unsubscribe(@Param('token') token: string, @Req() req: Request) {
+    this.limiter.take(`unsubscribe:${req.ip}`, 60, 60);
+    await this.contacts.subscribe(token, false);
+    return { ok: true };
+  }
+
+  @Post('undo')
+  @HttpCode(200)
+  async undo(@Param('token') token: string, @Req() req: Request) {
+    this.limiter.take(`unsubscribe:${req.ip}`, 60, 60);
+    await this.contacts.subscribe(token, true);
+    return { ok: true };
+  }
+}
+
 @Controller('api/admin/customers')
 @UseGuards(AdminGuard)
 export class AdminCustomersController {
-  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly mail: MailService, private readonly history: CustomerHistoryService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly mail: MailService, private readonly history: CustomerHistoryService, private readonly contacts: ContactsService) {}
 
   /** Everybody has an email address, guests have nothing else: it identifies the customer here. */
   @Get('overview')
@@ -267,9 +298,37 @@ export class AdminCustomersController {
     return this.history.timeline(q.email, q.filter, q.page, q.pageSize);
   }
 
-  @Get('guests')
-  guests(@Query(zod(f.page)) q: z.output<typeof f.page>) {
-    return this.history.guests(q.page, q.pageSize, q.q);
+  /** Everybody, with and without an account. */
+  @Get('all')
+  async all(@Query(zod(ContactsQuery)) q: z.output<typeof ContactsQuery>): Promise<CustomerList> {
+    const { list, contact } = await this.contacts.find(q);
+    const data = list.slice((q.page - 1) * q.pageSize, q.page * q.pageSize).map(({ notice: _n, locale: _l, ...c }) => c);
+    return { data, page: q.page, pageSize: q.pageSize, total: list.length, contact };
+  }
+
+  @Get('tags')
+  tags() {
+    return this.contacts.tags();
+  }
+
+  @Put('tags')
+  @Roles('sales')
+  async setTags(@Body(zod(TagsBody)) b: z.output<typeof TagsBody>) {
+    await this.history.setTags(b.email, b.tags);
+    return { ok: true };
+  }
+
+  @Get('draft')
+  draft(@Query(zod(EmailQuery)) { email }: z.output<typeof EmailQuery>) {
+    return this.contacts.draft(email);
+  }
+
+  @Post('message')
+  @HttpCode(200)
+  @Roles('sales')
+  async message(@Body(zod(LetterBody)) b: z.output<typeof LetterBody>) {
+    await this.contacts.write(b);
+    return { ok: true };
   }
 
   @Post('notes')

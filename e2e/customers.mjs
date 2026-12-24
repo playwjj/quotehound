@@ -1,5 +1,5 @@
 // The history of a customer: guest, note, opened quotation, registering with the same address.
-import { a, ADMIN, call, finish, mailTo, password, ready, s, setup, SHOP, shot, step } from './lib.mjs';
+import { a, ADMIN, call, finish, mailTo, password, query, ready, s, setup, SHOP, shot, step } from './lib.mjs';
 
 const email = 'ann@acme.example';
 await setup();
@@ -13,7 +13,7 @@ await call('PUT', `/admin/quotes/${id}`, { ...q, discount: null, freight: null, 
 await step('a guest is listed and has a history', async () => {
   await s.goto(`${SHOP}/en/quotes/${token}`); await ready(s);
   await a.goto(`${ADMIN}/customers`); await ready(a);
-  await a.getByText('游客', { exact: true }).click();
+  await a.locator('.el-radio-group').getByText('游客', { exact: true }).click();
   await a.getByRole('link', { name: 'ACME GmbH' }).waitFor(); await shot(a, '01-guests');
   await a.getByRole('link', { name: 'ACME GmbH' }).click();
   await a.getByRole('heading', { name: '客户动态' }).waitFor();
@@ -56,5 +56,32 @@ await step('the quotation links to the history and shows when it was opened', as
   await a.goto(`${ADMIN}/quotes`); await a.getByText(/已看 1 次 · (刚刚|\d+分钟前)/).waitFor(); await shot(a, '07-quotes');
   await a.goto(`${ADMIN}/quotes/${id}`); await a.getByRole('link', { name: '客户动态' }).click();
   await a.getByRole('heading', { name: 'ACME GmbH' }).waitFor();
+});
+await step('a regular customer is due for the next order; a tag, a mail with the catalog', async () => {
+  const regular = 'bo@regular.example';
+  for (const days of [100, 70, 38]) {
+    const { number: n, token: t } = await call('POST', '/inquiries', { email: regular, name: 'Bo', company: 'Regular Ltd', items: [{ slug: 'demo-widget', qty: 1000 }] });
+    const { id: o } = (await call('GET', `/admin/quotes?q=${n}`)).data[0]; const v = await call('GET', `/admin/quotes/${o}`);
+    await call('PUT', `/admin/quotes/${o}`, { ...v, discount: null, freight: null, duty: null, validUntil: '2099-01-01', lines: v.lines.map((l) => ({ ...l, unitPrice: '3', discount: '0' })), send: true });
+    await call('POST', `/quotes/${t}/accept`, { revision: 1 });
+    await query('UPDATE quote_requests SET created_at = NOW() - INTERVAL ? DAY WHERE id = ?', [days, o]); await query('UPDATE quote_events SET created_at = NOW() - INTERVAL ? DAY WHERE quote_request_id = ?', [days, o]);
+  }
+  await a.goto(`${ADMIN}/customers`); await ready(a); await a.getByText('建议联系 1').click(); await a.getByText(/前后再次下单（平均每 31 天一次）/).waitFor(); await a.waitForTimeout(600); await shot(a, '08-contact');
+  await a.getByRole('link', { name: 'Regular Ltd' }).click(); await a.getByText('建议联系：预计').waitFor();
+  await a.locator('.el-select', { has: a.getByRole('combobox', { name: '标签' }) }).click(); await a.keyboard.type('价格敏感'); await a.keyboard.press('Enter'); await a.getByText('已保存').waitFor(); await a.keyboard.press('Escape');
+  await a.waitForTimeout(400); await shot(a, '09-regular');
+  await a.getByRole('button', { name: '写邮件' }).click(); const d = a.getByRole('dialog'); await a.waitForFunction(() => [...document.querySelectorAll('textarea')].some((t) => t.value.includes('Hello Bo')));
+  await d.locator('.el-select').click(); await a.getByRole('option', { name: 'standard' }).click(); await a.waitForTimeout(300); await shot(a, '10-letter', false);
+  await d.getByRole('button', { name: '发送' }).click(); await a.getByText('邮件已加入发送队列').waitFor(); await a.getByText('建议联系：预计').waitFor({ state: 'detached' }); await a.locator('.el-timeline').getByText(/catalog-en\.pdf/).waitFor();
+  await a.goto(`${ADMIN}/customers`); await ready(a); await a.locator('.el-select', { has: a.getByRole('combobox', { name: '标签' }) }).click(); await a.getByRole('option', { name: '价格敏感 (1)' }).click();
+  await a.getByText('ACME GmbH').waitFor({ state: 'detached' }); await a.getByRole('link', { name: 'Regular Ltd' }).waitFor(); await a.waitForTimeout(300); await shot(a, '11-tag');
+});
+await step('the customer unsubscribes with the link in the mail', async () => {
+  const link = /href="([^"]+\/unsubscribe\?token=[^"]+)"/.exec(await mailTo('bo@regular.example'))[1];
+  await s.goto(link); await ready(s); await shot(s, '12-unsubscribe'); await s.getByRole('button', { name: 'Unsubscribe' }).click(); await s.getByText('You will not receive follow-up emails any more').waitFor(); await s.getByRole('button', { name: 'Undo' }).waitFor();
+  await a.goto(`${ADMIN}/customers/view?email=bo@regular.example`); await a.getByText('客户已退订跟进邮件').first().waitFor(); if (await a.getByRole('button', { name: '写邮件' }).isEnabled()) throw new Error('can still write');
+});
+await step('the settings page shows the new reminders', async () => {
+  await a.goto(`${ADMIN}/settings`); await ready(a); await a.getByRole('tab', { name: '价格与提醒' }).click(); await a.getByText('预计再次采购前几天提醒我').waitFor(); await shot(a, '13-settings');
 });
 await finish();

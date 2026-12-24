@@ -1,4 +1,4 @@
-import { CURRENCIES, INCOTERMS } from '@quotehound/shared';
+import { CURRENCIES, INCOTERMS, type CustomerCare } from '@quotehound/shared';
 import { translate } from './errors';
 import { colon, dateLocale, lang, tr } from './i18n';
 
@@ -16,9 +16,14 @@ export const EVENT: Record<string, string> = {
   submitted: tr('提交询价@event'), quoted: tr('发送报价@event'), accepted: tr('接受报价@event'), declined: tr('拒绝@event'), expired: tr('报价过期@event'), invoice_issued: tr('开具发票@event'), invoice_voided: tr('作废发票@event'),
   payment_recorded: tr('登记收款@event'), payment_removed: tr('删除收款@event'), due_reminder: tr('发送到期提醒@event'), overdue_reminder: tr('发送逾期提醒@event'), draft_saved: tr('修改报价草稿@event'), email_received: tr('来信@event'), message_sent: tr('发送邮件@event'), countered: tr('还价@event'), viewed: tr('首次查看报价@event'), expiry_reminder: tr('发送报价到期提醒@event'), lost_reason: tr('修改流失原因@event'), copied: tr('复制自@event'), counter_declined: tr('维持原价@event'), progress: tr('更新订单进度@event'),
 };
+/** How active a customer is. */
+export const CUSTOMER_STAGE: Record<string, [string, Tag]> = { new: [tr('新客户'), 'primary'], active: [tr('活跃'), 'success'], dormant: [tr('沉睡'), 'warning'], lost: [tr('流失@customer'), 'info'] };
+/** Why a customer is worth contacting. */
+export const contactReason = (c: CustomerCare): string =>
+  c.reason === 'reorder' ? tr('预计 {0} 前后再次下单（平均每 {1} 天一次）', c.nextOrderOn, c.cycleDays) : c.reason === 'dormant' ? tr('下过单，但很久没有询价') : '';
 /** Entries of a customer's history that belong to no quotation. */
 export const ACTIVITY: Record<string, string> = {
-  note: tr('添加跟进记录@event'), registered: tr('注册账号@event'), email_verified: tr('验证邮箱@event'), approval: tr('审核客户@event'), tier: tr('修改客户等级@event'), inquiries_linked: tr('将游客询价归入账号@event'), inbound: tr('来信，尚未处理@event'),
+  note: tr('添加跟进记录@event'), registered: tr('注册账号@event'), email_verified: tr('验证邮箱@event'), approval: tr('审核客户@event'), tier: tr('修改客户等级@event'), inquiries_linked: tr('将游客询价归入账号@event'), inbound: tr('来信，尚未处理@event'), message_sent: tr('发送邮件@event'), unsubscribed: tr('退订跟进邮件@event'), subscribed: tr('重新接收跟进邮件@event'),
 };
 /** Outgoing mail. */
 export const MAIL: Record<string, [string, Tag]> = { queued: [tr('等待发送'), 'info'], sent: [tr('已发送'), 'success'], failed: [tr('发送失败'), 'danger'], skipped: [tr('未配置邮件，未发送'), 'warning'] };
@@ -53,13 +58,14 @@ export const FIELD: Record<string, string> = {
   price_visibility: tr('价格可见'), visibility: tr('商品可见'), status: tr('状态'), description: tr('描述'), translations: tr('中文内容'), slug: tr('网址别名'), discount_pct: tr('整表折扣 %'), tiers: tr('阶梯价'), tier: tr('等级'),
   approval_status: tr('审核'), tax_exempt: tr('免税'), merchant_note: tr('内部备注'), contact_name: tr('联系人'), company_name: tr('公司'), country: tr('国家/地区'), phone: tr('电话'), role: tr('角色'), email: tr('邮箱'), bankAccounts: tr('收款账户'),
   ids: tr('商品编号'), hs_code: tr('HS 编码'), origin_country: tr('原产地'), net_weight_kg: tr('净重'), gross_weight_kg: tr('毛重'), category_id: tr('分类'), sort_order: tr('排序'), seo_title: tr('SEO 标题'), seo_description: tr('SEO 描述'),
-  email_verified_at: tr('邮箱已验证'), two_factor: tr('两步验证'), import: tr('导入'), mailRetentionDays: tr('邮件保留天数'), auditRetentionDays: tr('操作记录保留天数'), stage: tr('订单进度'), ship_on: tr('发货日期'), arrive_on: tr('预计到达'), carrier: tr('承运商'), tracking_number: tr('运单号'), tracking_url: tr('查询链接'), customer_note: tr('跟进记录'), lost_reason: tr('流失原因'),
+  email_verified_at: tr('邮箱已验证'), two_factor: tr('两步验证'), import: tr('导入'), mailRetentionDays: tr('邮件保留天数'), auditRetentionDays: tr('操作记录保留天数'), stage: tr('订单进度'), ship_on: tr('发货日期'), arrive_on: tr('预计到达'), carrier: tr('承运商'), tracking_number: tr('运单号'), tracking_url: tr('查询链接'), customer_note: tr('跟进记录'), lost_reason: tr('流失原因'), tags: tr('标签'),
 };
 const ACTION: Record<string, string> = {
   'POST auth/login': tr('登录@action'), 'POST auth/two-factor': tr('开启两步验证@action'), 'POST auth/two-factor/off': tr('关闭两步验证@action'), 'DELETE admins/:id/two-factor': tr('关闭员工的两步验证@action'), 'POST products/import': tr('导入商品@action'), 'POST price-lists/:id/import': tr('导入价目表@action'), 'PUT auth/password': tr('修改密码@action'), 'PUT quotes/:id': tr('修改报价@action'), 'PUT quotes/:id/internal-note': tr('修改内部备注@action'), 'PUT quotes/:id/follow-up': tr('设置跟进@action'), 'POST quotes/:id/mark': tr('代客户答复@action'), 'POST quotes/:id/copy': tr('复制报价单@action'), 'POST quotes/:id/counter/decline': tr('维持原价@action'), 'PUT quotes/:id/progress': tr('更新订单进度@action'),
   'POST quotes/:id/message': tr('给客户发邮件@action'), 'POST quotes/:id/ai/reply': tr('AI 起草回复@action'), 'POST quotes/:id/ai/prices': tr('AI 建议价格@action'), 'POST ai/translate': tr('AI 翻译@action'), 'POST invoices/proforma': tr('开形式发票@action'),
   'POST invoices/commercial': tr('开商业发票@action'), 'POST invoices/:id/void': tr('作废发票@action'), 'POST invoices/:id/payments': tr('登记收款@action'), 'DELETE payments/:id': tr('删除收款@action'), 'PUT settings': tr('修改设置@action'), 'PATCH products': tr('批量修改商品@action'),
   'PUT quotes/:id/lost-reason': tr('修改流失原因@action'),
+  'PUT customers/tags': tr('修改客户标签@action'), 'POST customers/message': tr('给客户发邮件@action'),
   'POST customers/notes': tr('添加跟进记录@action'), 'DELETE customers/notes/:id': tr('删除跟进记录@action'),
   'PUT price-lists/:id/entries': tr('修改阶梯价@action'), 'POST inbound/:id/convert': tr('邮件转询价单@action'), 'POST inbound': tr('粘贴邮件询价@action'), 'POST inbound/check': tr('收取邮件@action'), 'POST settings/test-email': tr('发送测试邮件@action'), 'POST cataloghound/sync': tr('同步 CatalogHound@action'),
 };

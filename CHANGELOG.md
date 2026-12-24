@@ -6,6 +6,25 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+### Added
+- Customers are new, active, dormant (90 days without an inquiry or order) or lost
+  (180 days); both numbers can be changed. Customers who order at long intervals are
+  given 1.5 times their usual interval first.
+- The next order of a customer is estimated from at least three earlier ones. The
+  list "To contact" and the daily summary email name customers who are due, and
+  former customers who went quiet, until somebody contacts them.
+- Tags for customers. The customer list filters by tag and activity and can be
+  exported as CSV.
+- Emails to a single customer without a quotation, starting from a draft in their
+  language, with the PDF catalog if wanted. They carry an unsubscribe link; mails
+  about quotations, orders and invoices are not affected by it.
+
+### Changed
+- The customer list shows registered customers and guests together.
+- API: `/api/admin/customers/guests` is replaced by
+  `/api/admin/customers/all?kind=guests`.
+- The database cannot be moved back to 0.9; make a backup before updating.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

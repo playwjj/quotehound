@@ -37,7 +37,7 @@
 ## 核心数据模型
 
 - products / variants / categories / attributes
-- customers（tier、approval_status、tax_exempt）/ customer_activities（按邮箱）
+- customers（tier、approval_status、tax_exempt）/ customer_activities、customer_tags、customer_notices、mail_preferences（都按邮箱）
 - price_lists / price_tiers（min_qty、unit_price 或 discount_pct）
 - quote_requests / quote_lines（询价价与报价价分列，含税率、Incoterms、币种、有效期）/ quote_events
 - invoices（type: proforma/commercial，关联 quote，金额快照锁定）/ payment_terms（分期）/ payments（收款登记）
@@ -98,6 +98,10 @@
 - 已付定金指形式发票的第一期付清，已付清指全部付清；只有一期时两步同时完成，不计“定金到付清”的天数。各步天数从首次报价、最近一次接受和收款日期算起。
 - 金额排行只按一种币种比较，不同币种不相加、不换算。有账号的客户按账号邮箱合并。
 - 流失原因存在 `quote_requests.lost_reason`，发出新版本时清除；不予报价的询价不算流失。
+- 客户分层、采购间隔和“建议联系”只在 `ContactsService.all()` 一处计算，不存库；客户列表、客户页、导出和每日汇总邮件都从它取。它一次读出全部客户，适合几千到几万个客户的规模。
+- `customer_notices` 记录哪位客户的哪个原因已通知过；`occasion` 是上次下单或最近往来的日期，变了才算新事项。
+- 员工写给客户的跟进邮件一次一封，都带退订链接和 `List-Unsubscribe` 邮件头；退订只限制这类邮件。页面上要点按钮才生效，打开链接不会退订。退订令牌是随机的，不含邮箱。
+- 邮件附件随 `emails` 行保存，发出后清空。
 - 样品单只能抵扣一次大货；看板按询价日期归期，样品单不计入转化率。
 - AI 看不到客户邮箱和电话字段（邮件正文里写了的除外），报价发出前的价格也不会进入回复草稿。
 - 只为审核通过且邮箱已验证的客户向 ChatHound 签名；签名密钥只在服务端。

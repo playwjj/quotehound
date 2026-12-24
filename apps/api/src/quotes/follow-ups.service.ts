@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql, type RawBuilder } from 'kysely';
 import type { FollowUp, FollowUpReason, SiteSettings } from '@quotehound/shared';
 import { addDays, asLocale, today } from '../common/util';
+import { ContactsService, type Contact } from '../customers/contacts.service';
 import { DB, type Db, type Executor } from '../db/database';
 import { env } from '../env';
 import { addEvent, buyerUrl } from '../invoices/invoices.service';
@@ -28,12 +29,14 @@ const why: Record<FollowUpReason, (detail: string) => string> = {
   sample: () => '样品寄出后没有反馈 / No feedback on the sample yet',
   due: (d) => `付款即将到期 / Payment due soon: ${d}`,
 };
+const whyContact = (c: Contact): string =>
+  c.reason === 'reorder' ? `预计 ${c.nextOrderOn} 前后再次下单 / Next order expected around ${c.nextOrderOn}` : '老客户很久没有询价 / Ordered before, quiet for a long time';
 const ORDER = Object.keys(why) as FollowUpReason[];
 
 /** What needs the merchant's attention: the list in the admin and one mail a day come from the same rules. */
 @Injectable()
 export class FollowUpsService {
-  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly mail: MailService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly mail: MailService, private readonly contacts: ContactsService) {}
 
   /**
    * One SELECT with a row per quotation and reason. `occasion` changes when the same reason comes up anew,
@@ -120,7 +123,7 @@ export class FollowUpsService {
     return true;
   }
 
-  /** One mail with everything staff were not told about yet. No news, no mail. Returns the number of quotations. */
+  /** One mail with everything staff were not told about yet. No news, no mail. Returns the number of quotations and customers. */
   async sendDigest(at = new Date()): Promise<number> {
     const site = await this.settings.site();
     const { all, list } = this.rules(site, at);
@@ -129,18 +132,24 @@ export class FollowUpsService {
       SELECT f.* FROM (${all}) f
       LEFT JOIN follow_up_notices n ON n.quote_request_id = f.id AND BINARY n.reason = BINARY f.reason AND BINARY n.occasion = BINARY f.occasion
       WHERE n.quote_request_id IS NULL`.execute(this.db);
-    if (!news.length) return 0;
+    const people = await this.newContacts(at);
+    if (!news.length && !people.length) return 0;
     news.sort((a, b) => ORDER.indexOf(a.reason) - ORDER.indexOf(b.reason) || a.id - b.id);
     const ids = [...new Set(news.map((x) => x.id))];
     const shown = ids.slice(0, MAX_LINES);
     const [quotes, open] = await Promise.all([
-      this.db.selectFrom('quote_requests').select(['id', 'number', 'guest_company', 'guest_email']).where('id', 'in', shown).execute(),
+      this.db.selectFrom('quote_requests').select(['id', 'number', 'guest_company', 'guest_email']).where('id', 'in', [0, ...shown]).execute(),
       sql<{ n: number }>`SELECT COUNT(DISTINCT f.id) AS n FROM (${list}) f`.execute(this.db),
     ]);
-    const heading = `${ids.length} 张询价单需要跟进 / Quotations to follow up: ${ids.length}`;
+    const named = people.slice(0, MAX_LINES);
+    const heading = [
+      ids.length ? `${ids.length} 张询价单需要跟进 / Quotations to follow up: ${ids.length}` : '',
+      people.length ? `${people.length} 位客户值得联系 / Customers to contact: ${people.length}` : '',
+    ].filter(Boolean).join(' · ');
     const total = Number(open.rows[0]!.n);
     await this.db.transaction().execute(async (trx) => {
-      await trx.insertInto('follow_up_notices').ignore().values(news.map((x) => ({ quote_request_id: x.id, reason: x.reason, occasion: x.occasion }))).execute();
+      if (people.length) await trx.insertInto('customer_notices').ignore().values(people.map((p) => ({ email: p.email, ...p.notice! }))).execute();
+      if (news.length) await trx.insertInto('follow_up_notices').ignore().values(news.map((x) => ({ quote_request_id: x.id, reason: x.reason, occasion: x.occasion }))).execute();
       await this.mail.queue(trx, {
         to: site.notifyEmail,
         subject: heading,
@@ -148,18 +157,29 @@ export class FollowUpsService {
           siteName: site.siteName, heading,
           paragraphs: [
             ids.length > shown.length ? `以下是其中 ${shown.length} 张 / The first ${shown.length} of them:` : '',
-            `待跟进列表中共有 ${total} 张 / On the follow-up list in total: ${total}`,
+            ids.length ? `待跟进列表中共有 ${total} 张 / On the follow-up list in total: ${total}` : '',
+            people.length > named.length ? `客户只列出前 ${named.length} 位 / Only the first ${named.length} customers are listed` : '',
           ],
-          rows: shown.map((id): [string, string, string] => {
+          rows: [...shown.map((id): [string, string, string] => {
             const q = quotes.find((x) => x.id === id)!;
             const reasons = news.filter((x) => x.id === id).map((x) => why[x.reason](x.detail ?? ''));
             return [q.number, `${q.guest_company ?? q.guest_email ?? ''} · ${reasons.join('；')}`, `${env.appUrl}/admin/quotes/${id}`];
-          }),
-          button: { label: '查看全部 / Open the list', url: `${env.appUrl}/admin/quotes?view=followup` },
+          }), ...named.map((p): [string, string, string] => ['客户 / Customer', `${p.companyName ?? p.email} · ${whyContact(p)}`, `${env.appUrl}/admin/customers/view?email=${encodeURIComponent(p.email)}`])],
+          button: { label: '查看全部 / Open the list', url: `${env.appUrl}/admin/${ids.length ? 'quotes?view=followup' : 'customers?view=contact'}` },
         }),
       });
     });
-    return ids.length;
+    return ids.length + people.length;
+  }
+
+  /** Customers worth contacting that staff were not told about for this reason yet. */
+  private async newContacts(at: Date): Promise<Contact[]> {
+    const due = (await this.contacts.all(at)).filter((p) => p.notice);
+    if (!due.length) return [];
+    const told = await this.db.selectFrom('customer_notices').select(['email', 'reason', 'occasion']).where('email', 'in', due.map((p) => p.email)).execute();
+    const id = (n: { email: string; reason: string; occasion: string }) => `${n.email.toLowerCase()} ${n.reason} ${n.occasion}`;
+    const known = new Set(told.map(id));
+    return due.filter((p) => !known.has(id({ email: p.email, ...p.notice! })));
   }
 
   /** Tells buyers, once per version, that their quotation is about to expire. Not while their counter-offer waits for us. */

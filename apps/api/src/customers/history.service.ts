@@ -1,19 +1,20 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import type { CustomerOverview, GuestSummary, Page, TimelineEntry, TimelineFilter } from '@quotehound/shared';
+import type { CustomerOverview, Page, TimelineEntry, TimelineFilter } from '@quotehound/shared';
 import { currentAdmin, noteChanges } from '../auth/audit';
-import { escapeLike, parseJson } from '../common/util';
+import { parseJson } from '../common/util';
 import { SalesService } from '../dashboard/sales.service';
 import { DB, type Db } from '../db/database';
 import { QuotesService } from '../quotes/quotes.service';
 import { addActivity } from './activities';
+import { ContactsService } from './contacts.service';
 
 interface Ref { source: TimelineEntry['source']; id: number }
 
 /** What happened with one customer, registered or not. The email address identifies them. */
 @Injectable()
 export class CustomerHistoryService {
-  constructor(@Inject(DB) private readonly db: Db, private readonly quotes: QuotesService, private readonly sales: SalesService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly quotes: QuotesService, private readonly sales: SalesService, private readonly contacts: ContactsService) {}
 
   /** Quotations of the account, and those sent with the address without signing in. Alias `q`. */
   private async scope(email: string) {
@@ -34,7 +35,7 @@ export class CustomerHistoryService {
       .orderBy('q.id', 'desc')
       .execute();
     if (!account && !rows.length) return null;
-    const facts = await this.sales.facts(own);
+    const [facts, care] = await Promise.all([this.sales.facts(own), this.contacts.care(email)]);
     const latest = <K extends 'guest_name' | 'guest_company' | 'guest_country' | 'guest_phone'>(k: K) => rows.find((r) => r[k])?.[k] ?? null;
     const viewed = rows.filter((r) => r.last_viewed_at).sort((a, b) => b.last_viewed_at!.getTime() - a.last_viewed_at!.getTime())[0];
     return {
@@ -46,7 +47,7 @@ export class CustomerHistoryService {
       unlinked: rows.filter((r) => !r.customer_id).length,
       lastInquiryAt: rows[0]?.created_at.toISOString() ?? null,
       lastView: viewed ? { quoteId: viewed.id, number: viewed.number, at: viewed.last_viewed_at!.toISOString() } : null,
-      funnel: this.sales.funnel(facts), lost: this.sales.lost(facts), daysToPay: this.sales.daysToPay(facts),
+      funnel: this.sales.funnel(facts), lost: this.sales.lost(facts), daysToPay: this.sales.daysToPay(facts), ...care,
     };
   }
 
@@ -58,11 +59,12 @@ export class CustomerHistoryService {
       activity: sql`SELECT 'activity' AS source, a.id, a.created_at AS at FROM customer_activities a WHERE a.email = ${email}`,
       note: sql`SELECT 'activity' AS source, a.id, a.created_at AS at FROM customer_activities a WHERE a.email = ${email} AND a.type = 'note'`,
       outbox: sql`SELECT 'mail' AS source, m.id, m.created_at AS at FROM emails m JOIN quote_requests q ON q.id = m.quote_request_id WHERE ${own}`,
+      letters: sql`SELECT 'mail' AS source, m.id, m.created_at AS at FROM emails m WHERE m.recipient = ${email} AND m.unsubscribe_url IS NOT NULL`,
       // Mails that belong to a quotation are among its events.
       inbox: sql`SELECT 'inbound' AS source, i.id, i.received_at AS at FROM inbound_emails i WHERE i.from_email = ${email} AND i.status = 'new'`,
       received: sql`SELECT 'quote' AS source, e.id, e.created_at AS at FROM quote_events e JOIN quote_requests q ON q.id = e.quote_request_id WHERE ${own} AND e.type = 'email_received'`,
     };
-    const parts = filter === 'quotes' ? [all.quote] : filter === 'mail' ? [all.outbox, all.inbox, all.received] : filter === 'notes' ? [all.note] : [all.quote, all.activity, all.outbox, all.inbox];
+    const parts = filter === 'quotes' ? [all.quote] : filter === 'mail' ? [all.outbox, all.letters, all.inbox, all.received] : filter === 'notes' ? [all.note] : [all.quote, all.activity, all.outbox, all.letters, all.inbox];
     const union = sql.join(parts, sql` UNION ALL `);
     // Latest first; a mail follows the event it was sent for, often within the same second.
     const [{ rows: refs }, { rows: count }] = await Promise.all([
@@ -82,7 +84,7 @@ export class CustomerHistoryService {
       this.db.selectFrom('customer_activities').selectAll().where('id', 'in', ids('activity')).execute(),
       // Never the text: it holds the buyer's private link.
       this.db
-        .selectFrom('emails as m').innerJoin('quote_requests as q', 'q.id', 'm.quote_request_id')
+        .selectFrom('emails as m').leftJoin('quote_requests as q', 'q.id', 'm.quote_request_id')
         .select(['m.id', 'm.subject', 'm.status', 'm.created_at', 'q.id as quoteId', 'q.number']).where('m.id', 'in', ids('mail')).execute(),
       this.db.selectFrom('inbound_emails').select(['id', 'subject', 'received_at']).where('id', 'in', ids('inbound')).execute(),
     ]);
@@ -98,11 +100,16 @@ export class CustomerHistoryService {
         deletable: a.type === 'note' && !!me && (me.role === 'admin' || me.id === a.admin_id), at: a.created_at.toISOString(),
       })),
       ...mails.map((m): TimelineEntry => ({
-        ...none, source: 'mail', id: m.id, actor: 'system', type: 'mail', data: { subject: m.subject, status: m.status }, quote: { id: m.quoteId, number: m.number }, at: m.created_at.toISOString(),
+        ...none, source: 'mail', id: m.id, actor: 'system', type: 'mail', data: { subject: m.subject, status: m.status }, quote: m.quoteId && m.number ? { id: m.quoteId, number: m.number } : null, at: m.created_at.toISOString(),
       })),
       ...inbound.map((i): TimelineEntry => ({ ...none, source: 'inbound', id: i.id, actor: 'customer', type: 'inbound', data: { subject: i.subject }, at: i.received_at.toISOString() })),
     ];
     return new Map(list.map((x) => [`${x.source}:${x.id}`, x]));
+  }
+
+  async setTags(email: string, tags: string[]): Promise<void> {
+    if (!(await this.overview(email))) throw new NotFoundException('Customer not found');
+    await this.contacts.setTags(email, tags);
   }
 
   async addNote(email: string, note: string): Promise<number> {
@@ -118,30 +125,5 @@ export class CustomerHistoryService {
     if (me?.role !== 'admin' && me?.id !== a.admin_id) throw new ForbiddenException('You can only delete your own notes');
     noteChanges([{ item: a.email, field: 'customer_note', from: a.note ?? '', to: '' }]);
     await this.db.deleteFrom('customer_activities').where('id', '=', id).execute();
-  }
-
-  /** People who sent inquiries and have no account, latest first. */
-  async guests(page: number, pageSize: number, q?: string): Promise<Page<GuestSummary>> {
-    let base = this.db
-      .selectFrom('quote_requests as q')
-      .where('q.guest_email', 'is not', null)
-      .where('q.customer_id', 'is', null)
-      .where((eb) => eb.not(eb.exists(eb.selectFrom('customers as c').select('c.id').whereRef('c.email', '=', 'q.guest_email'))));
-    if (q) {
-      const like = `%${escapeLike(q)}%`;
-      base = base.where((eb) => eb.or([eb('q.guest_email', 'like', like), eb('q.guest_company', 'like', like), eb('q.guest_name', 'like', like)]));
-    }
-    const [groups, count] = await Promise.all([
-      base.select((eb) => [eb.fn.max('q.id').as('last'), eb.fn.countAll<number>().as('n')]).groupBy('q.guest_email').orderBy('last', 'desc').limit(pageSize).offset((page - 1) * pageSize).execute(),
-      base.select((eb) => eb.fn.count<number>('q.guest_email').distinct().as('n')).executeTakeFirstOrThrow(),
-    ]);
-    const rows = await this.db.selectFrom('quote_requests').select(['id', 'guest_email', 'guest_name', 'guest_company', 'guest_country', 'created_at']).where('id', 'in', [0, ...groups.map((g) => Number(g.last))]).execute();
-    return {
-      data: groups.flatMap((g) => {
-        const r = rows.find((x) => x.id === Number(g.last));
-        return r ? [{ email: r.guest_email!, contactName: r.guest_name, companyName: r.guest_company, country: r.guest_country, quoteCount: Number(g.n), lastInquiryAt: r.created_at.toISOString() }] : [];
-      }),
-      page, pageSize, total: Number(count.n),
-    };
   }
 }
