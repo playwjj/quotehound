@@ -179,8 +179,8 @@ builds and pushes the Docker image to
 section of `CHANGELOG.md`, which must exist. Images are built for amd64 and arm64.
 
 ```bash
-git tag v0.8.0
-git push origin v0.8.0
+git tag v0.9.0
+git push origin v0.9.0
 ```
 
 Required repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.

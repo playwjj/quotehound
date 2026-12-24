@@ -6,6 +6,8 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
 ### Added
 - Dashboard: funnel from inquiry to quotation, order, deposit and full payment,
   with the share that gets to each step and the average days it takes. The page of
