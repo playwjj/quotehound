@@ -57,6 +57,15 @@ await step('the quotation links to the history and shows when it was opened', as
   await a.goto(`${ADMIN}/quotes/${id}`); await a.getByRole('link', { name: '客户动态' }).click();
   await a.getByRole('heading', { name: 'ACME GmbH' }).waitFor();
 });
+await step('a conversation in ChatHound is in the history, with a link', async () => {
+  const headers = { authorization: 'Bearer e2e-token-e2e-token-e2e-token-e2e' };
+  const told = await a.context().request.post(`${SHOP}/api/chathound/conversations`, { headers, data: { id: '01KTEST', number: 42, channel: 'widget', email, startedAt: new Date().toISOString(), url: 'https://help.example.com/inbox/01KTEST' } });
+  if (!told.ok()) throw new Error(await told.text());
+  await a.goto(`${ADMIN}/customers/view?email=${email}`); await a.getByText('客服对话（网站聊天）').waitFor();
+  if (await a.getByRole('link', { name: '在 ChatHound 中打开 #42' }).getAttribute('href') !== 'https://help.example.com/inbox/01KTEST') throw new Error('link');
+  await a.waitForTimeout(600); await shot(a, '07-chat');
+  await a.goto(`${ADMIN}/settings`); await a.getByRole('tab', { name: '在线客服' }).click(); await a.getByText('客服查看报价：已启用').waitFor(); await a.waitForTimeout(600); await shot(a, '07-chat-settings');
+});
 await step('a regular customer is due for the next order; a tag, a mail with the catalog', async () => {
   const regular = 'bo@regular.example';
   for (const days of [100, 70, 38]) {

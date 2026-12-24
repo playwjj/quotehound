@@ -10,6 +10,7 @@ import { CatalogService } from './catalog/catalog.service';
 import { RateLimiter } from './common/http';
 import { AdminContentController, ContentController } from './content/content.controllers';
 import { AdminChatController, ChatController } from './chat/chat.controller';
+import { ChatHoundController, ChatTokenGuard } from './chat/chathound.controller';
 import { AccountController, AdminCustomersController, CustomerAuthController, UnsubscribeController } from './customers/customers.controllers';
 import { ContactsService } from './customers/contacts.service';
 import { CustomerHistoryService } from './customers/history.service';
@@ -42,12 +43,12 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
     HealthController, SiteController, CatalogController, ContentController, BuyerQuotesController, CustomerAuthController, AccountController,
     AdminAuthController, AdminSettingsController, AdminCatalogController, PriceListsController, AdminQuotesController, InvoicesController,
     AdminCustomersController, UnsubscribeController, AdminContentController, MediaController, CatalogHoundController, AiController, InboundController, DashboardController,
-    ChatController, AdminChatController, ImportController, ExportController,
+    ChatController, AdminChatController, ChatHoundController, ImportController, ExportController,
   ],
   providers: [
     { provide: DB, useFactory: () => createDb() },
     AuditInterceptor, { provide: APP_INTERCEPTOR, useExisting: AuditInterceptor },
-    Sessions, AdminGuard, ViewerGuard, CustomerGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
+    Sessions, AdminGuard, ViewerGuard, CustomerGuard, ChatTokenGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
     InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService, CustomerHistoryService, ContactsService, FollowUpsService, SalesService,
   ],
 })

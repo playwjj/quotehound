@@ -53,7 +53,8 @@ that does the whole loop:
 - Inquiry basket with MOQ validation, delivery terms and notes
 - Sample requests; WhatsApp button (opens a chat, no API account needed)
 - Live chat with [ChatHound](https://github.com/playwjj/chathound); agents see the
-  customer's inquiry numbers
+  customer's latest quotations with status and total, and the customer's history
+  links to the conversations
 - Content pages (company profile, certificates, factory photos, blog) for SEO
 - Multi-language (zh/en first), URL-prefix locales, hreflang
 - SEO: SSR, sitemap, Product/Organization schema, editable meta

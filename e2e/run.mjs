@@ -56,7 +56,7 @@ async function run(flow) {
   const env = {
     DATABASE_URL: url.toString(), DATA_DIR: join(out, 'data'), APP_URL: shop, API_PORT: String(port), ADMIN_DIR: join(root, 'apps/admin/dist'), STOREFRONT_URL: `http://127.0.0.1:${web}`,
     // Mail counts as configured but is never delivered: background jobs are off.
-    JOBS: 'off', MAIL_FROM: 'shop@example.com', SMTP_URL: 'smtp://127.0.0.1:1', RESEND_API_KEY: '', IMAP_URL: '', CATALOGHOUND_URL: '', CHATHOUND_IDENTITY_SECRET: '',
+    JOBS: 'off', MAIL_FROM: 'shop@example.com', SMTP_URL: 'smtp://127.0.0.1:1', RESEND_API_KEY: '', IMAP_URL: '', CATALOGHOUND_URL: '', CHATHOUND_IDENTITY_SECRET: '', CHATHOUND_TOKEN: 'e2e-token-e2e-token-e2e-token-e2e',
     ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI_PORT}`,
   };
   const servers = [];

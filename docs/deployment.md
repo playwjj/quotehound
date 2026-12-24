@@ -50,6 +50,7 @@ location / {
 | `ANTHROPIC_API_KEY` | 可选，启用 AI 辅助，使用你自己的 Anthropic 密钥，费用由 Anthropic 向你收取 |
 | `AI_MODEL` | 默认 `claude-opus-5-6` |
 | `CHATHOUND_IDENTITY_SECRET` | 可选，ChatHound 渠道“身份验证”页签生成的密钥，见“在线客服” |
+| `CHATHOUND_TOKEN` | 可选，至少 32 位的随机串；ChatHound 用它读取客户最近的报价并回报客服对话，见“在线客服” |
 | `CATALOGHOUND_URL`、`CATALOGHOUND_TOKEN` | 可选的商品同步，token 只需 `catalog.read` |
 | `CATALOGHOUND_SYNC_MINUTES` | 自动同步间隔，0 为只手动同步 |
 
@@ -71,6 +72,21 @@ location / {
 5. 可选，验证客户身份：在渠道的“身份验证”页签生成密钥，设为 `CHATHOUND_IDENTITY_SECRET`。
 
 只为**审核通过且邮箱已验证**的客户签名；其他登录客户的邮箱在 ChatHound 中显示为未验证。客户退出登录时，浏览器中的聊天记录会一并清除。
+
+### 客服查看报价，客户动态显示对话
+
+需要 ChatHound 2.3 或更高版本。
+
+1. 生成令牌 `openssl rand -hex 32`，设为 `CHATHOUND_TOKEN` 并重启。
+2. 在 ChatHound“设置 → 店铺连接”新建连接，平台选 QuoteHound，填写 `APP_URL` 的地址和同一个令牌。
+
+- 客服打开会话时，侧栏显示该客户最近 5 张询价单的单号、状态、金额和有效期，并可跳转到本系统（需要后台账号）。数据实时读取，
+  ChatHound 不保存。未发送的报价只显示“待报价”，草稿金额不会传出。
+- 只对 ChatHound 中**邮箱已验证**的客户显示：发邮件来的客户，或上面第 5 步签名过的客户。访客自己填写的邮箱不算。
+- 连接之后有新消息的对话会作为“客服对话”出现在客户动态中，只记录邮箱、编号、渠道、开始时间和链接，不含主题和内容。
+  客户还没有询价时先保存，询价后即可看到。
+- 与第 3 步的属性不同，这里的内容由两台服务器直接传递，客户改不了；两者可以同时使用，也可以只用这一种。
+- 停用：清空 `CHATHOUND_TOKEN` 并重启，或在 ChatHound 删除连接。在 ChatHound 清除某个客户的数据，不会删除本系统里的对话记录。
 
 ## AI 辅助与数据
 

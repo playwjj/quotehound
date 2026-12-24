@@ -18,6 +18,7 @@ import { asLocale, escapeLike, parseJson } from '../common/util';
 import { DB, type Db, type Executor } from '../db/database';
 import { MailService } from '../mail/mail.service';
 import { MediaService } from '../media/media.service';
+import { chatToken } from '../chat/chathound.controller';
 import { chatChannel, chatField, chatUrl, SettingsService } from './settings.service';
 
 const timezone = z.string().refine((tz) => {
@@ -307,7 +308,7 @@ export class AdminSettingsController {
 
   @Get('settings')
   async get() {
-    return { settings: await this.settings.site(), mailProvider: this.mail.provider, catalogHound: !!process.env.CATALOGHOUND_URL, ai: !!process.env.ANTHROPIC_API_KEY, imap: !!process.env.IMAP_URL, chatIdentity: !!process.env.CHATHOUND_IDENTITY_SECRET };
+    return { settings: await this.settings.site(), mailProvider: this.mail.provider, catalogHound: !!process.env.CATALOGHOUND_URL, ai: !!process.env.ANTHROPIC_API_KEY, imap: !!process.env.IMAP_URL, chatIdentity: !!process.env.CHATHOUND_IDENTITY_SECRET, chatQuotes: !!chatToken() };
   }
 
   @Put('settings')

@@ -236,6 +236,20 @@ export interface ChatIdentity {
   identifierHash?: string;
   customAttributes?: Record<string, string>;
 }
+/** What ChatHound's agents see of a quotation. Without `total` until it is sent. */
+export interface ChatQuote {
+  number: string;
+  kind: QuoteKind;
+  status: QuoteStatus;
+  stage: OrderStage | null;
+  currency: string;
+  total: string | null;
+  validUntil: string | null;
+  createdAt: string;
+  quotedAt: string | null;
+  adminUrl: string;
+}
+
 export interface ChatCheck {
   storeName: string;
   /** null: no field configured. */
@@ -329,7 +343,7 @@ export type TimelineFilter = 'quotes' | 'mail' | 'notes';
 
 export interface TimelineEntry {
   /** `id` is unique within its source. */
-  source: 'quote' | 'activity' | 'mail' | 'inbound';
+  source: 'quote' | 'activity' | 'mail' | 'inbound' | 'chat';
   id: number;
   actor: 'customer' | 'merchant' | 'system';
   admin: string | null;

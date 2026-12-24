@@ -114,6 +114,7 @@ const DOT: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'>
         <el-timeline-item v-for="e in list?.data" :key="`${e.source}${e.id}`" :type="DOT[e.type]" :timestamp="time(e.at)" placement="top">
           <div style="overflow-wrap: anywhere">
             <template v-if="e.source === 'mail'">{{ tr('系统发出邮件') }} <el-tag size="small" :type="MAIL[String(e.data?.status)]?.[1]">{{ MAIL[String(e.data?.status)]?.[0] }}</el-tag></template>
+            <template v-else-if="e.source === 'chat'">{{ e.data?.channel === 'email' ? tr('客服对话（邮件）') : tr('客服对话（网站聊天）') }} <a :href="String(e.data?.url)" target="_blank" rel="noopener noreferrer" style="margin-left: 6px">{{ tr('在 ChatHound 中打开 #{0}', e.data?.conversation) }}</a></template>
             <template v-else>{{ e.admin ?? ACTOR[e.actor] }} {{ title(e) }}</template>
             <router-link v-if="e.quote" :to="`/quotes/${e.quote.id}`" style="margin-left: 6px">{{ e.quote.number }}</router-link>
             <router-link v-if="e.source === 'inbound' && can('sales')" to="/inbound" style="margin-left: 6px">{{ tr('去处理') }}</router-link>

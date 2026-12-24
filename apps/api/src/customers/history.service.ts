@@ -60,11 +60,12 @@ export class CustomerHistoryService {
       note: sql`SELECT 'activity' AS source, a.id, a.created_at AS at FROM customer_activities a WHERE a.email = ${email} AND a.type = 'note'`,
       outbox: sql`SELECT 'mail' AS source, m.id, m.created_at AS at FROM emails m JOIN quote_requests q ON q.id = m.quote_request_id WHERE ${own}`,
       letters: sql`SELECT 'mail' AS source, m.id, m.created_at AS at FROM emails m WHERE m.recipient = ${email} AND m.unsubscribe_url IS NOT NULL`,
+      chats: sql`SELECT 'chat' AS source, t.id, t.started_at AS at FROM chat_conversations t WHERE t.email = ${email} AND BINARY t.email = BINARY ${email}`,
       // Mails that belong to a quotation are among its events.
       inbox: sql`SELECT 'inbound' AS source, i.id, i.received_at AS at FROM inbound_emails i WHERE i.from_email = ${email} AND i.status = 'new'`,
       received: sql`SELECT 'quote' AS source, e.id, e.created_at AS at FROM quote_events e JOIN quote_requests q ON q.id = e.quote_request_id WHERE ${own} AND e.type = 'email_received'`,
     };
-    const parts = filter === 'quotes' ? [all.quote] : filter === 'mail' ? [all.outbox, all.letters, all.inbox, all.received] : filter === 'notes' ? [all.note] : [all.quote, all.activity, all.outbox, all.letters, all.inbox];
+    const parts = filter === 'quotes' ? [all.quote] : filter === 'mail' ? [all.outbox, all.letters, all.inbox, all.received] : filter === 'notes' ? [all.note] : [all.quote, all.activity, all.outbox, all.letters, all.inbox, all.chats];
     const union = sql.join(parts, sql` UNION ALL `);
     // Latest first; a mail follows the event it was sent for, often within the same second.
     const [{ rows: refs }, { rows: count }] = await Promise.all([
@@ -77,7 +78,7 @@ export class CustomerHistoryService {
 
   private async load(refs: Ref[]): Promise<Map<string, TimelineEntry>> {
     const ids = (source: Ref['source']) => [0, ...refs.filter((r) => r.source === source).map((r) => r.id)];
-    const [events, activities, mails, inbound] = await Promise.all([
+    const [events, activities, mails, inbound, chats] = await Promise.all([
       this.db
         .selectFrom('quote_events as e').innerJoin('quote_requests as q', 'q.id', 'e.quote_request_id')
         .select(['e.id', 'e.actor', 'e.admin_name', 'e.type', 'e.data', 'e.created_at', 'q.id as quoteId', 'q.number']).where('e.id', 'in', ids('quote')).execute(),
@@ -87,6 +88,7 @@ export class CustomerHistoryService {
         .selectFrom('emails as m').leftJoin('quote_requests as q', 'q.id', 'm.quote_request_id')
         .select(['m.id', 'm.subject', 'm.status', 'm.created_at', 'q.id as quoteId', 'q.number']).where('m.id', 'in', ids('mail')).execute(),
       this.db.selectFrom('inbound_emails').select(['id', 'subject', 'received_at']).where('id', 'in', ids('inbound')).execute(),
+      this.db.selectFrom('chat_conversations').select(['id', 'number', 'channel', 'url', 'started_at']).where('id', 'in', ids('chat')).execute(),
     ]);
     const me = currentAdmin();
     const none = { admin: null, note: null, data: null, quote: null, deletable: false };
@@ -103,6 +105,7 @@ export class CustomerHistoryService {
         ...none, source: 'mail', id: m.id, actor: 'system', type: 'mail', data: { subject: m.subject, status: m.status }, quote: m.quoteId && m.number ? { id: m.quoteId, number: m.number } : null, at: m.created_at.toISOString(),
       })),
       ...inbound.map((i): TimelineEntry => ({ ...none, source: 'inbound', id: i.id, actor: 'customer', type: 'inbound', data: { subject: i.subject }, at: i.received_at.toISOString() })),
+      ...chats.map((c): TimelineEntry => ({ ...none, source: 'chat', id: c.id, actor: 'customer', type: 'chat', data: { conversation: c.number, channel: c.channel, url: c.url }, at: c.started_at.toISOString() })),
     ];
     return new Map(list.map((x) => [`${x.source}:${x.id}`, x]));
   }

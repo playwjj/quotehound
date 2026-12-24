@@ -312,6 +312,8 @@ export interface CustomerTagsTable { email: string; tag: string }
 export interface CustomerNoticesTable { email: string; reason: string; occasion: string; created_at: Created }
 export interface MailPreferencesTable { email: string; token: string; unsubscribed_at: Later<Date>; created_at: Created }
 
+export interface ChatConversationsTable { id: Generated<number>; external_id: string; number: number; channel: 'email' | 'widget'; email: string; url: string; started_at: Date; created_at: Created }
+
 export interface CustomerActivitiesTable {
   id: Generated<number>;
   email: string;
@@ -352,6 +354,7 @@ export interface Database {
   customer_tags: CustomerTagsTable;
   customer_notices: CustomerNoticesTable;
   mail_preferences: MailPreferencesTable;
+  chat_conversations: ChatConversationsTable;
   follow_up_notices: FollowUpNoticesTable;
   categories: CategoriesTable;
   products: ProductsTable;

@@ -25,7 +25,7 @@ async function boot(url: URL, database: string, conn: Connection, extraEnv: Reco
   url.pathname = `/${database}`;
   Object.assign(process.env, {
     DATABASE_URL: url.toString(), DATA_DIR: mkdtempSync(join(tmpdir(), 'qh-')), JOBS: 'off', RATE_LIMIT: 'off', APP_URL: 'http://shop.test',
-    MAIL_FROM: '', CATALOGHOUND_URL: '', ANTHROPIC_API_KEY: '', IMAP_URL: '', CHATHOUND_IDENTITY_SECRET: '', ...extraEnv,
+    MAIL_FROM: '', CATALOGHOUND_URL: '', ANTHROPIC_API_KEY: '', IMAP_URL: '', CHATHOUND_IDENTITY_SECRET: '', CHATHOUND_TOKEN: '', ...extraEnv,
   });
 
   const { createDb, DB } = await import('../src/db/database');

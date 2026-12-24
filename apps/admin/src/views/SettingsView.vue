@@ -12,7 +12,7 @@ import { tr } from '../i18n';
 const tab = ref(String(useRoute().query.tab ?? 'site'));
 const s = ref<SiteSettings | null>(null);
 const mailProvider = ref<string | null>(null);
-const features = ref({ ai: false, imap: false, chatIdentity: false });
+const features = ref({ ai: false, imap: false, chatIdentity: false, chatQuotes: false });
 const busy = ref(false);
 /** Images shown by the pickers, matched to the ids stored in settings. */
 const logo = ref<MediaRef[]>([]);
@@ -21,7 +21,7 @@ const certificateImages = ref<MediaRef[][]>([]);
 const zones = Intl.supportedValuesOf('timeZone').concat('UTC');
 
 void attempt(async () => {
-  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null; ai: boolean; imap: boolean; chatIdentity: boolean }>('/settings');
+  const r = await api.get<{ settings: SiteSettings; mailProvider: string | null; ai: boolean; imap: boolean; chatIdentity: boolean; chatQuotes: boolean }>('/settings');
   const site = (await (await fetch('/api/site')).json()) as PublicSite;
   logo.value = site.logo ? [site.logo] : [];
   bannerImages.value = site.banners.map((b) => (b.image ? [b.image] : []));
@@ -190,6 +190,8 @@ const removeAdmin = async (a: { id: number; email: string }) => {
           </div>
           <p class="muted">{{ tr('要让客服看到客户的询价单号和状态，请先在 ChatHound“自定义属性”中新建一个文本类客户属性，并允许访客填写，再把它的 key 填在上面。内容经客户浏览器传递，客户可以改动，谈价前请在本系统核对。') }}</p>
           <p>{{ tr('已登录客户的身份验证：{0}', features.chatIdentity ? tr('已启用，仅对审核通过且邮箱已验证的客户生效') : tr('未启用（CHATHOUND_IDENTITY_SECRET），客服看到的邮箱均为未验证')) }}</p>
+          <p>{{ tr('客服查看报价：{0}', features.chatQuotes ? tr('已启用。在 ChatHound“店铺连接”中选择 QuoteHound，填写本站地址和同一个令牌') : tr('未启用（CHATHOUND_TOKEN 未设置或少于 32 位）')) }}</p>
+          <p class="muted">{{ tr('启用后，客服可以看到邮箱已验证的客户最近几张报价的状态和金额，只能查看；客服对话会作为一条记录出现在客户动态中，只有链接，没有内容。') }}</p>
           <el-button :disabled="!s.chatUrl || !s.chatChannel" @click="checkChat">{{ tr('检测连接') }}</el-button>
           <el-alert v-if="chat" :type="chat.fieldFound === false ? 'warning' : 'success'" :closable="false" style="margin-top: 12px" :title="chat.fieldFound === false ? tr('已连接“{0}”，但没有找到可由访客填写的属性“{1}”。客户的身份信息会因此传不过去，请先创建该属性或清空此项。', chat.storeName, s.chatField) : tr('已连接“{0}”，保存后生效。', chat.storeName)" />
         </el-form>

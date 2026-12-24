@@ -6,6 +6,16 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+### Added
+- ChatHound agents see the latest quotations of a customer with a verified address:
+  number, status, total and validity, read-only. Totals that were not sent yet are
+  not shown to them. Needs ChatHound 2.3 and `CHATHOUND_TOKEN` on this side.
+- The history of a customer shows support conversations in ChatHound as an entry with
+  a link. What was said stays in ChatHound.
+
+### Changed
+- The database cannot be moved back to 1.0; make a backup before updating.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

@@ -45,7 +45,7 @@ QuoteHound 用一个 Docker 镜像跑完整个闭环：
 - 商品目录：分类树、属性与价格区间筛选、搜索、详情页（规格表、阶梯价或"询价"按钮）
 - 询价篮：MOQ 校验、交期与备注
 - 样品申请；WhatsApp 按钮（跳转聊天，无需 API 账号）
-- 在线客服：嵌入 [ChatHound](https://github.com/playwjj/chathound) 聊天窗口，客服可见客户的询价单号
+- 在线客服：嵌入 [ChatHound](https://github.com/playwjj/chathound) 聊天窗口，客服可见客户最近报价的状态和金额，客户动态里有对话链接
 - 内容页（公司介绍、资质证书、工厂实拍、博客）做 SEO
 - 多语言（中/英起步）、URL 前缀、hreflang
 - SEO：SSR、sitemap、Product/Organization 结构化数据、meta 可编辑
