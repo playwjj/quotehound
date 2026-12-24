@@ -216,7 +216,7 @@ export class InvoicesService {
     const site = await this.settings.site();
     const [subject, body] = snap.type === 'proforma' ? [t.proforma(snap.number), t.proformaBody] : [t.commercial(snap.number), t.commercialBody];
     await this.mail.queue(trx, {
-      to: snap.buyer.email,
+      to: snap.buyer.email, quoteId: q.id,
       replyTo: site.contactEmail || site.notifyEmail,
       subject: `${subject} — ${site.siteName}`,
       html: layout({ siteName: site.siteName, heading: subject, paragraphs: [body], rows: [[t.total, formatMoney(snap.totals.total, snap.currency)]], button: { label: t.viewInvoice, url: buyerUrl(q) } }),
@@ -347,7 +347,7 @@ export class InvoicesService {
         const site = await this.settings.site();
         const t = buyerText[asLocale(q.locale)];
         await this.mail.queue(trx, {
-          to: q.guest_email ?? '',
+          to: q.guest_email ?? '', quoteId: q.id,
           replyTo: site.contactEmail || site.notifyEmail,
           subject: `${t.payment(inv.number)} — ${site.siteName}`,
           html: layout({
@@ -395,7 +395,7 @@ export class InvoicesService {
         const t = buyerText[asLocale(q.locale)];
         const heading = overdue ? t.overdue(inv.number) : t.due(inv.number);
         await this.mail.queue(trx, {
-          to: q.guest_email ?? '',
+          to: q.guest_email ?? '', quoteId: q.id,
           replyTo: site.contactEmail || site.notifyEmail,
           subject: `${heading} — ${site.siteName}`,
           html: layout({ siteName: site.siteName, heading, paragraphs: [t.dueBody], rows: [[t.term, term.label], [t.outstanding, outstanding], [t.dueDate, term.dueDate!]], button: { label: t.view, url: buyerUrl(q) } }),

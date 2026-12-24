@@ -14,6 +14,7 @@ export const router = createRouter({
     { path: '/invoices', component: () => import('./views/InvoicesView.vue') },
     { path: '/invoices/:id(\\d+)', component: () => import('./views/InvoiceView.vue') },
     { path: '/customers', component: () => import('./views/CustomersView.vue') },
+    { path: '/customers/view', component: () => import('./views/CustomerView.vue') },
     { path: '/products', component: () => import('./views/ProductsView.vue') },
     { path: '/products/:id(new|\\d+)', component: () => import('./views/ProductView.vue') },
     { path: '/taxonomy', component: () => import('./views/TaxonomyView.vue'), meta: { roles: [] } },

@@ -237,6 +237,60 @@ export interface CustomerProfile {
   emailVerified: boolean;
 }
 
+/** A registered customer as staff see them. */
+export interface AdminCustomer extends CustomerProfile {
+  taxExempt: boolean;
+  applicationNote: string | null;
+  merchantNote: string | null;
+  quoteCount: number;
+  createdAt: string;
+}
+
+/** Somebody who sent inquiries without registering. */
+export interface GuestSummary {
+  email: string;
+  contactName: string | null;
+  companyName: string | null;
+  country: string | null;
+  quoteCount: number;
+  lastInquiryAt: string;
+}
+
+/** A customer, registered or not, identified by the email address. Names are those of the latest inquiry. */
+export interface CustomerOverview {
+  email: string;
+  account: AdminCustomer | null;
+  contactName: string | null;
+  companyName: string | null;
+  country: string | null;
+  phone: string | null;
+  inquiries: number;
+  /** Waiting for us or for the customer. */
+  open: number;
+  accepted: number;
+  /** Sent without signing in, so the customer does not see them in the account. */
+  unlinked: number;
+  lastInquiryAt: string | null;
+  lastView: { quoteId: number; number: string; at: string } | null;
+}
+
+export type TimelineFilter = 'quotes' | 'mail' | 'notes';
+
+export interface TimelineEntry {
+  /** `id` is unique within its source. */
+  source: 'quote' | 'activity' | 'mail' | 'inbound';
+  id: number;
+  actor: 'customer' | 'merchant' | 'system';
+  admin: string | null;
+  type: string;
+  note: string | null;
+  data: Record<string, unknown> | null;
+  quote: { id: number; number: string } | null;
+  /** The signed-in staff member may delete this note. */
+  deletable: boolean;
+  at: string;
+}
+
 /** Outcome of a CSV import; without `applied` it is only a preview. */
 export interface ImportResult {
   applied: boolean;
@@ -359,6 +413,7 @@ export interface AdminQuoteSummary extends QuoteSummary {
   shipLate: boolean;
   /** Visits of the buyer since the current revision was sent. */
   viewCount: number;
+  lastViewedAt: string | null;
 }
 
 /** A sample order of the same buyer whose fee may be credited. */
@@ -432,6 +487,8 @@ export interface AdminQuote extends BuyerQuote {
   id: number;
   buyer: {
     customerId: number | null;
+    /** Address of the account; the inquiry may name another one. */
+    account: string | null;
     tier: string;
     taxExempt: boolean;
     email: string;

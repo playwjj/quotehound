@@ -6,6 +6,25 @@ versioning follows SemVer once releases start.
 
 ## [Unreleased]
 
+### Added
+- Customer history: a page per customer with inquiries, quotations, invoices,
+  payments, shipping, emails and staff notes in one timeline. Guests have one, too;
+  they are listed under Customers > Guest.
+- Notes about a customer, with the name of the author. Authors can delete their own,
+  administrators any; the audit log keeps the text.
+- The list of quotations shows when the customer last opened one.
+
+### Changed
+- Inquiries sent without signing in are added to the account when its email address
+  is verified. The update does the same for addresses that are already verified.
+  The database cannot be moved back to 0.6; make a backup before updating.
+- A click on a customer opens the new page; reviewing and editing moved there.
+
+### Security
+- An inquiry imported from email is no longer added to an account that merely
+  registered with the same address: the address must be verified or the customer
+  approved.
+
 ## [0.6.3] - 2026-12-23
 
 ### Fixed

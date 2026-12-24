@@ -75,7 +75,7 @@ await step('register + account', async () => {
   await s.goto(SHOP + '/en/account/register'); await ready(s); await s.getByLabel('Email').fill(`w${Date.now()}@acme.example`); await s.getByLabel('Password').fill(password); await s.getByLabel('Company').fill('ACME'); await s.getByRole('button', { name: 'Create account' }).click(); await s.getByText('awaiting approval').waitFor(); await shot(s, '50-account');
 });
 await step('admin approves customer', async () => {
-  await a.goto(ADMIN + '/customers'); await ready(a); await a.getByText('ACME').first().click(); await a.getByRole('button', { name: '审核通过' }).click(); await a.getByText('已保存').waitFor();
+  await a.goto(ADMIN + '/customers'); await ready(a); await a.getByText('ACME').first().click(); await a.getByRole('button', { name: '审核客户' }).click(); await a.getByRole('button', { name: '审核通过' }).click(); await a.getByText('已保存').waitFor();
 });
 await step('other admin pages render', async () => {
   for (const p of ['products', 'taxonomy', 'price-lists', 'content', 'invoices', 'customers']) { await a.goto(`${ADMIN}/${p}`); await ready(a); await shot(a, `60-${p}`, false); }

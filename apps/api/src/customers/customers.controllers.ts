@@ -1,10 +1,10 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req, Res,
+  BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req, Res,
   UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import type { CustomerProfile, Locale } from '@quotehound/shared';
+import type { AdminCustomer, CustomerOverview, CustomerProfile, Locale } from '@quotehound/shared';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { AdminGuard, CustomerGuard, Sessions, Viewer, ViewerGuard, type Customer } from '../auth/sessions';
 import { diff, noteChanges } from '../auth/audit';
@@ -17,6 +17,8 @@ import { MailService } from '../mail/mail.service';
 import { buyerText, layout } from '../mail/templates';
 import { QuotesService } from '../quotes/quotes.service';
 import { SettingsService } from '../settings/settings.service';
+import { addActivity, linkGuestInquiries } from './activities';
+import { CustomerHistoryService } from './history.service';
 
 const Profile = z.object({ contactName: f.optionalText(128), companyName: f.optionalText(255), country: f.optionalText(64), phone: f.optionalText(64) });
 const RegisterBody = Profile.extend({ email: f.email, password: f.password, locale: f.locale.default('en'), applicationNote: f.optionalText(2000) });
@@ -36,8 +38,15 @@ const AdminBody = Profile.extend({
 });
 const ListQuery = f.page.extend({ approval: z.enum(['pending', 'approved', 'rejected']).optional() });
 
+const EmailQuery = z.object({ email: f.email });
+const TimelineQuery = f.page.extend({ email: f.email, filter: z.enum(['quotes', 'mail', 'notes']).optional() });
+const NoteBody = z.object({ email: f.email, note: f.text(5000) });
+
 const profile = (c: Customer): CustomerProfile => ({
   id: c.id, email: c.email, contactName: c.contact_name, companyName: c.company_name, country: c.country, phone: c.phone, tier: c.tier, approvalStatus: c.approval_status, emailVerified: !!c.email_verified_at,
+});
+const adminView = (c: Customer): Omit<AdminCustomer, 'quoteCount'> => ({
+  ...profile(c), taxExempt: !!c.tax_exempt, applicationNote: c.application_note, merchantNote: c.merchant_note, createdAt: c.created_at.toISOString(),
 });
 const columns = (p: z.output<typeof Profile>) => ({ contact_name: p.contactName, company_name: p.companyName, country: p.country, phone: p.phone });
 
@@ -70,6 +79,7 @@ export class CustomerAuthController {
           .insertInto('customers')
           .values({ email: b.email, ...columns(b), password_hash, locale: b.locale, application_note: b.applicationNote, merchant_note: null })
           .executeTakeFirstOrThrow();
+        await addActivity(trx, b.email, 'customer', 'registered');
         const heading = `新客户待审核 / New customer to review: ${b.companyName ?? b.email}`;
         await this.mail.queue(trx, {
           to: site.notifyEmail,
@@ -114,14 +124,25 @@ export class CustomerAuthController {
     return { ok: true };
   }
 
+  /** The customer opened a link we sent to the address. Does nothing the second time. */
+  private async confirmed(trx: Executor, id: number): Promise<void> {
+    const c = await trx.selectFrom('customers').select(['id', 'email', 'email_verified_at']).where('id', '=', id).forUpdate().executeTakeFirst();
+    if (!c || c.email_verified_at) return;
+    await trx.updateTable('customers').set({ email_verified_at: new Date() }).where('id', '=', id).execute();
+    await addActivity(trx, c.email, 'customer', 'email_verified');
+    await linkGuestInquiries(trx, c);
+  }
+
   /** Called by a button, not by opening the link: mail scanners open links on their own. */
   @Post('verify')
   @HttpCode(200)
   async verify(@Body(zod(VerifyBody)) b: z.output<typeof VerifyBody>) {
     const row = await this.db.selectFrom('password_resets').selectAll().where('token_hash', '=', sha256(b.token)).where('purpose', '=', 'verify').where('expires_at', '>', new Date()).executeTakeFirst();
     if (!row) throw new BadRequestException({ message: 'This link has expired; request a new one', code: 'reset_expired' });
-    await this.db.updateTable('customers').set({ email_verified_at: new Date() }).where('id', '=', row.customer_id).where('email_verified_at', 'is', null).execute();
-    await this.db.deleteFrom('password_resets').where('customer_id', '=', row.customer_id).where('purpose', '=', 'verify').execute();
+    await this.db.transaction().execute(async (trx) => {
+      await this.confirmed(trx, row.customer_id);
+      await trx.deleteFrom('password_resets').where('customer_id', '=', row.customer_id).where('purpose', '=', 'verify').execute();
+    });
     return { ok: true };
   }
 
@@ -174,8 +195,11 @@ export class CustomerAuthController {
     const row = await this.db.selectFrom('password_resets').selectAll().where('token_hash', '=', sha256(b.token)).where('purpose', '=', 'reset').where('expires_at', '>', new Date()).executeTakeFirst();
     if (!row) throw new BadRequestException({ message: 'This link has expired; request a new one', code: 'reset_expired' });
     // The link went to the address, so this proves who owns it as well.
-    await this.db.updateTable('customers').set((eb) => ({ password_hash, email_verified_at: eb.fn.coalesce('email_verified_at', eb.val(new Date())) })).where('id', '=', row.customer_id).execute();
-    await this.db.deleteFrom('password_resets').where('customer_id', '=', row.customer_id).execute();
+    await this.db.transaction().execute(async (trx) => {
+      await this.confirmed(trx, row.customer_id);
+      await trx.updateTable('customers').set({ password_hash }).where('id', '=', row.customer_id).execute();
+      await trx.deleteFrom('password_resets').where('customer_id', '=', row.customer_id).execute();
+    });
     await this.sessions.endAll('customer', row.customer_id);
     await this.sessions.start(res, 'customer', row.customer_id);
     return { ok: true };
@@ -228,7 +252,38 @@ export class AccountController {
 @Controller('api/admin/customers')
 @UseGuards(AdminGuard)
 export class AdminCustomersController {
-  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly mail: MailService) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly settings: SettingsService, private readonly mail: MailService, private readonly history: CustomerHistoryService) {}
+
+  /** Everybody has an email address, guests have nothing else: it identifies the customer here. */
+  @Get('overview')
+  async overview(@Query(zod(EmailQuery)) { email }: z.output<typeof EmailQuery>): Promise<CustomerOverview> {
+    const [o, c] = await Promise.all([this.history.overview(email), this.db.selectFrom('customers').selectAll().where('email', '=', email).executeTakeFirst()]);
+    if (!o) throw new NotFoundException('Customer not found');
+    return { ...o, account: c ? { ...adminView(c), quoteCount: o.inquiries } : null };
+  }
+
+  @Get('timeline')
+  timeline(@Query(zod(TimelineQuery)) q: z.output<typeof TimelineQuery>) {
+    return this.history.timeline(q.email, q.filter, q.page, q.pageSize);
+  }
+
+  @Get('guests')
+  guests(@Query(zod(f.page)) q: z.output<typeof f.page>) {
+    return this.history.guests(q.page, q.pageSize, q.q);
+  }
+
+  @Post('notes')
+  @Roles('sales', 'finance')
+  async addNote(@Body(zod(NoteBody)) b: z.output<typeof NoteBody>) {
+    return { id: await this.history.addNote(b.email, b.note) };
+  }
+
+  @Delete('notes/:id')
+  @Roles('sales', 'finance')
+  async deleteNote(@Param('id', ParseIntPipe) id: number) {
+    await this.history.deleteNote(id);
+    return { ok: true };
+  }
 
   @Get()
   async list(@Query(zod(ListQuery)) q: z.output<typeof ListQuery>) {
@@ -249,9 +304,7 @@ export class AdminCustomersController {
       query.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow(),
     ]);
     return {
-      data: rows.map((c) => ({
-        ...profile(c), taxExempt: !!c.tax_exempt, applicationNote: c.application_note, merchantNote: c.merchant_note, quoteCount: Number(c.quote_count), createdAt: c.created_at,
-      })),
+      data: rows.map((c): AdminCustomer => ({ ...adminView(c), quoteCount: Number(c.quote_count) })),
       page: q.page,
       pageSize: q.pageSize,
       total: Number(count.n),
@@ -274,6 +327,12 @@ export class AdminCustomersController {
         .set({ ...values, ...verified })
         .where('id', '=', id)
         .execute();
+      if (verified.email_verified_at) {
+        await addActivity(trx, c.email, 'merchant', 'email_verified');
+        await linkGuestInquiries(trx, c);
+      }
+      if (b.approvalStatus !== c.approval_status) await addActivity(trx, c.email, 'merchant', 'approval', { data: { to: b.approvalStatus } });
+      if (b.tier !== c.tier) await addActivity(trx, c.email, 'merchant', 'tier', { data: { from: c.tier, to: b.tier } });
       if (b.approvalStatus === 'approved' && c.approval_status !== 'approved') {
         const locale = asLocale(c.locale);
         const t = buyerText[locale];

@@ -28,6 +28,7 @@ await step('staff see that it is unconfirmed', async () => {
   await a.goto(`${ADMIN}/customers`);
   await a.getByText('邮箱未验证').first().waitFor();
   await a.getByText('Acme GmbH').click();
+  await a.getByRole('button', { name: '审核客户' }).click();
   await a.getByText('我已通过其他方式核实此邮箱').waitFor();
   await a.waitForTimeout(400);
   await shot(a, 'verify-2-admin', false);
@@ -44,7 +45,7 @@ await step('the link in the mail confirms it', async () => {
   await s.getByText('awaiting approval').waitFor();
   if (await s.getByText('Please confirm').count()) throw new Error('still asked');
   await a.reload();
-  await a.getByText('Acme GmbH').waitFor();
+  await a.getByRole('heading', { name: 'Acme GmbH' }).waitFor();
   if (await a.getByText('邮箱未验证').count()) throw new Error('still unconfirmed');
 });
 

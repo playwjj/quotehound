@@ -60,7 +60,7 @@ const tiles = computed(() => {
     <section class="panel">
       <h2>{{ tr('客户排行') }} <span class="muted">{{ tr('按成交单数，其次按询价数') }}</span></h2>
       <el-table :data="data.customers" size="small" :empty-text="tr('期间没有询价')">
-        <el-table-column :label="tr('客户@one')"><template #default="{ row }"><router-link :to="{ path: '/quotes', query: { q: row.email } }">{{ row.company || row.email }}</router-link><div v-if="row.company" class="muted">{{ row.email }}</div></template></el-table-column>
+        <el-table-column :label="tr('客户@one')"><template #default="{ row }"><router-link :to="{ path: '/customers/view', query: { email: row.email } }">{{ row.company || row.email }}</router-link><div v-if="row.company" class="muted">{{ row.email }}</div></template></el-table-column>
         <el-table-column prop="inquiries" :label="tr('询价@count')" width="80" align="right" /><el-table-column prop="accepted" :label="tr('成交')" width="80" align="right" />
         <el-table-column :label="tr('成交金额')" align="right"><template #default="{ row }"><div v-for="a in row.amounts" :key="a.currency">{{ formatMoney(a.amount, a.currency) }}</div></template></el-table-column>
       </el-table>

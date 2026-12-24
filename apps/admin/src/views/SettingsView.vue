@@ -7,7 +7,7 @@ import { api, attempt, session } from '../api';
 import AuditLog from '../components/AuditLog.vue';
 import ImagePicker from '../components/ImagePicker.vue';
 import LocalText from '../components/LocalText.vue';
-import { currencies, ROLE, time } from '../labels';
+import { currencies, MAIL, ROLE, time } from '../labels';
 import { tr } from '../i18n';
 const tab = ref(String(useRoute().query.tab ?? 'site'));
 const s = ref<SiteSettings | null>(null);
@@ -58,7 +58,6 @@ const emails = ref<MailRow[]>([]);
 const admins = ref<Array<{ id: number; email: string; name: string; role: string; twoFactor: boolean }>>([]);
 interface Sync { configured: boolean; running: boolean; finishedAt: string | null; error: string | null; result: { updated: number; unchanged: number; hidden: number; warnings: string[] } | null }
 const sync = ref<Sync | null>(null);
-const MAIL: Record<string, string> = { queued: tr('等待发送'), sent: tr('已发送'), failed: tr('发送失败'), skipped: tr('未配置邮件，未发送') };
 const loadEmails = () => attempt(async () => (emails.value = await api.get('/emails')));
 const loadAdmins = () => attempt(async () => (admins.value = await api.get('/admins')));
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -191,7 +190,7 @@ const removeAdmin = async (a: { id: number; email: string }) => {
         <section class="panel"><p style="margin: 0">{{ tr('自动收取邮件询价：{0}', features.imap ? tr('已连接') : tr('未设置（IMAP_URL）')) }}<br />{{ tr('AI 辅助：{0}', features.ai ? tr('已启用') : tr('未启用（ANTHROPIC_API_KEY）')) }}</p></section>
         <section class="panel">
           <div class="page-head"><h1 style="font-size: 16px">{{ tr('最近邮件') }}</h1><el-button size="small" @click="loadEmails">{{ tr('刷新') }}</el-button></div>
-          <el-table :data="emails" size="small" :empty-text="tr('还没有邮件')"><el-table-column prop="recipient" :label="tr('收件人')" width="220" /><el-table-column prop="subject" :label="tr('主题')" /><el-table-column :label="tr('状态')" width="180"><template #default="{ row }">{{ MAIL[row.status] }}<div v-if="row.error" class="muted">{{ row.error }}</div></template></el-table-column><el-table-column :label="tr('时间')" width="170"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column></el-table>
+          <el-table :data="emails" size="small" :empty-text="tr('还没有邮件')"><el-table-column prop="recipient" :label="tr('收件人')" width="220" /><el-table-column prop="subject" :label="tr('主题')" /><el-table-column :label="tr('状态')" width="180"><template #default="{ row }">{{ MAIL[row.status]?.[0] }}<div v-if="row.error" class="muted">{{ row.error }}</div></template></el-table-column><el-table-column :label="tr('时间')" width="170"><template #default="{ row }">{{ time(row.createdAt) }}</template></el-table-column></el-table>
         </section>
       </el-tab-pane>
       <el-tab-pane name="sync" label="CatalogHound">

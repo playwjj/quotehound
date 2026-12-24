@@ -9,6 +9,8 @@ export interface Mail {
   replyTo?: string | null;
   subject: string;
   html: string;
+  /** Set on mails to the buyer about a quotation; the customer's history lists them. */
+  quoteId?: number;
 }
 
 /**
@@ -41,6 +43,7 @@ export class MailService {
         // Without a provider the row documents what would have been sent.
         status: this.provider ? 'queued' : 'skipped',
         error: null,
+        quote_request_id: mail.quoteId ?? null,
         next_attempt_at: new Date(),
         sent_at: null,
       })

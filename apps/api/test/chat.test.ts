@@ -64,7 +64,7 @@ test('only approved customers with a confirmed address are signed; inquiries of 
   assert.equal(me.identifierHash, createHmac('sha256', SECRET).update(`ann@acme.test:${me.expires}`).digest('hex'));
   const left = me.expires - Date.now() / 1000;
   assert.ok(left > 86_400 && left <= 2 * 86_400);
-  assert.deepEqual(me.customAttributes, { inquiries: `${own.number} (pending)` });
+  assert.deepEqual(me.customAttributes, { inquiries: `${own.number} (pending), ${theirs.number} (pending)` }, 'with the address confirmed, the guest inquiry is theirs');
 });
 
 test('the connection check asks like a browser on this site and explains failures', async () => {

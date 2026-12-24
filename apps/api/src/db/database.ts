@@ -297,8 +297,22 @@ export interface EmailsTable {
   attempts: Generated<number>;
   error: string | null;
   next_attempt_at: Date;
+  /** The quotation a mail to the buyer is about. */
+  quote_request_id: Later<number>;
   created_at: Created;
   sent_at: Date | null;
+}
+
+export interface CustomerActivitiesTable {
+  id: Generated<number>;
+  email: string;
+  actor: 'customer' | 'merchant' | 'system';
+  admin_id: number | null;
+  admin_name: string | null;
+  type: string;
+  note: string | null;
+  data: Json;
+  created_at: Created;
 }
 
 export interface InboundEmailsTable {
@@ -325,6 +339,7 @@ export interface Database {
   settings: SettingsTable;
   counters: CountersTable;
   customers: CustomersTable;
+  customer_activities: CustomerActivitiesTable;
   categories: CategoriesTable;
   products: ProductsTable;
   product_variants: ProductVariantsTable;

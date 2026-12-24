@@ -166,7 +166,7 @@ export class QuotesService {
       const t = buyerText[input.locale];
       const label = input.kind === 'sample' ? '样品申请 / Sample request' : '新询价 / New inquiry';
       await this.mail.queue(trx, {
-        to: input.email,
+        to: input.email, quoteId,
         replyTo: site.contactEmail || site.notifyEmail,
         subject: `${t.received(no)} — ${site.siteName}`,
         html: layout({ siteName: site.siteName, heading: t.received(no), paragraphs: [t.receivedBody], button: { label: t.view, url: buyerUrl({ locale: input.locale, access_token: token }) } }),
@@ -194,7 +194,9 @@ export class QuotesService {
   /** An inquiry read from an email. The buyer gets no automatic mail; staff check it first. */
   async createFromEmail(inboundId: number, x: ImportedInquiry): Promise<number> {
     const site = await this.settings.site();
-    const customer = await this.db.selectFrom('customers').select('id').where('email', '=', x.email).executeTakeFirst();
+    const customer = await this.db.selectFrom('customers').select('id').where('email', '=', x.email)
+      // Anyone can register with this address; the account only gets the inquiry once somebody vouched for it.
+      .where((eb) => eb.or([eb('email_verified_at', 'is not', null), eb('approval_status', '=', 'approved')])).executeTakeFirst();
     const cut = (v: string | null, max: number) => v?.trim().slice(0, max) || null;
     const incoterm = INCOTERMS.find((i) => i === x.incoterm?.trim().toUpperCase()) ?? null;
     return this.db.transaction().execute(async (trx) => {
@@ -266,7 +268,7 @@ export class QuotesService {
     const site = await this.settings.site();
     await this.db.transaction().execute(async (trx) => {
       await this.mail.queue(trx, {
-        to: q.guest_email ?? '', replyTo: site.contactEmail || site.notifyEmail,
+        to: q.guest_email ?? '', quoteId: id, replyTo: site.contactEmail || site.notifyEmail,
         // The number lets the buyer's answer find its way back here.
         subject: subject.includes(q.number) ? subject : `${subject} [${q.number}]`,
         html: layout({ siteName: site.siteName, heading: subject, paragraphs: body.split(/\n{2,}/), button: { label: buyerText[asLocale(q.locale)].view, url: buyerUrl(q) } }),
@@ -373,7 +375,7 @@ export class QuotesService {
       ...view,
       id: q.id,
       buyer: {
-        customerId: q.customer_id, tier: customer ? tierOf(customer) : STANDARD_TIER, taxExempt: !!customer?.tax_exempt,
+        customerId: q.customer_id, account: customer?.email ?? null, tier: customer ? tierOf(customer) : STANDARD_TIER, taxExempt: !!customer?.tax_exempt,
         email: q.guest_email ?? '', name: q.guest_name, company: q.guest_company, country: q.guest_country, phone: q.guest_phone,
       },
       locale: asLocale(q.locale), internalNote: q.internal_note, followUpOn: q.follow_up_on, followUpNote: q.follow_up_note, sampleQuote: sample ?? null, copiedFrom: copied ?? null,
@@ -417,7 +419,7 @@ export class QuotesService {
           id: r.id, kind: r.kind, number: r.number, token: r.access_token, status: r.status, createdAt: r.created_at.toISOString(), currency: r.currency, total: r.total_amount,
           lineCount: Number(r.n), validUntil: r.valid_until, paymentStatus: pi?.paymentStatus ?? null, overdue: pi?.overdue ?? false,
           email: r.guest_email ?? '', company: r.guest_company, country: r.guest_country, followUpOn: r.follow_up_on, stage: r.status === 'accepted' ? r.stage : null, countered: isOpen(this.offer(r)),
-          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count,
+          shipLate: r.status === 'accepted' && !!r.ship_on && r.ship_on < now && (!r.stage || r.stage === 'production'), viewCount: r.view_count, lastViewedAt: r.last_viewed_at?.toISOString() ?? null,
         };
       }),
       page: q.page, pageSize: q.pageSize, total: Number(count.n),
@@ -437,7 +439,7 @@ export class QuotesService {
     const list = await this.list({ page, pageSize, customerId, sentOnly: true });
     return {
       ...list,
-      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
+      data: list.data.map(({ email: _e, company: _c, country: _n, followUpOn: _f, countered: _o, shipLate: _l, viewCount: _v, lastViewedAt: _a, ...s }) => (s.status === 'pending' ? { ...s, total: null, validUntil: null } : s)),
     };
   }
 
@@ -516,7 +518,7 @@ export class QuotesService {
       await addEvent(trx, id, 'merchant', 'quoted', { revision: q.revision + 1, total: formatMoney(totals.total, input.currency), ...(changes.length ? { changes } : {}) });
       const t = buyerText[asLocale(q.locale)];
       await this.mail.queue(trx, {
-        to: q.guest_email ?? '',
+        to: q.guest_email ?? '', quoteId: id,
         replyTo: site.contactEmail || site.notifyEmail,
         subject: `${t.quoted(q.number)} — ${site.siteName}`,
         html: layout({
@@ -704,7 +706,7 @@ export class QuotesService {
       await addEvent(trx, id, 'merchant', 'counter_declined', note ? { reason: note } : undefined);
       const t = buyerText[asLocale(q.locale)];
       await this.mail.queue(trx, {
-        to: q.guest_email ?? '', replyTo: site.contactEmail || site.notifyEmail, subject: `${t.kept(q.number)} — ${site.siteName}`,
+        to: q.guest_email ?? '', quoteId: id, replyTo: site.contactEmail || site.notifyEmail, subject: `${t.kept(q.number)} — ${site.siteName}`,
         html: layout({
           siteName: site.siteName, heading: t.kept(q.number), paragraphs: [t.keptBody, note ?? ''],
           rows: [[t.total, formatMoney(q.total_amount, q.currency)], [t.validUntil, q.valid_until ?? '']], button: { label: t.view, url: buyerUrl(q) },
@@ -731,7 +733,7 @@ export class QuotesService {
       const heading = p.stage ? t.stage[p.stage](q.number) : t.orderUpdate(q.number);
       const left = p.stage === 'shipped' || p.stage === 'completed';
       await this.mail.queue(trx, {
-        to: q.guest_email ?? '', replyTo: site.contactEmail || site.notifyEmail, subject: `${heading} — ${site.siteName}`,
+        to: q.guest_email ?? '', quoteId: id, replyTo: site.contactEmail || site.notifyEmail, subject: `${heading} — ${site.siteName}`,
         html: layout({
           siteName: site.siteName, heading, paragraphs: [t.orderBody],
           rows: [[left ? t.shippedOn : t.shipOn, p.shipOn ?? ''], [t.arriveOn, p.stage === 'completed' ? '' : p.arriveOn ?? ''], [t.carrier, p.carrier ?? ''], [t.tracking, p.trackingNumber || p.trackingUrl || '', p.trackingUrl ?? undefined]],

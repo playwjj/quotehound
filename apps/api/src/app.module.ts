@@ -11,6 +11,7 @@ import { RateLimiter } from './common/http';
 import { AdminContentController, ContentController } from './content/content.controllers';
 import { AdminChatController, ChatController } from './chat/chat.controller';
 import { AccountController, AdminCustomersController, CustomerAuthController } from './customers/customers.controllers';
+import { CustomerHistoryService } from './customers/history.service';
 import { createDb, DB, type Db } from './db/database';
 import { ImportController } from './catalog/import.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
@@ -44,7 +45,7 @@ import { CatalogHoundController, CatalogHoundSync } from './sync/cataloghound.se
     { provide: DB, useFactory: () => createDb() },
     AuditInterceptor, { provide: APP_INTERCEPTOR, useExisting: AuditInterceptor },
     Sessions, AdminGuard, ViewerGuard, CustomerGuard, RateLimiter, SettingsService, MediaService, MailService, PricingService, CatalogService,
-    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService,
+    InvoicesService, QuotesService, PdfService, CatalogHoundSync, AiService, InboundService, JobsService, CustomerHistoryService,
   ],
 })
 export class AppModule implements OnApplicationShutdown {

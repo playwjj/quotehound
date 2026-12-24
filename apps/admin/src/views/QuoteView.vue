@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {
-  computeTotals, whatsappUrl, type Change, type SampleCredit, formatAmount, formatMoney, isMoney, splitTerms, type AdminQuote, type CustomsLine, type PriceBreak, type AiPrice, type PriceHistory, type SiteSettings, type TermInput,
+  computeTotals, whatsappUrl, type SampleCredit, formatAmount, formatMoney, isMoney, splitTerms, type AdminQuote, type CustomsLine, type PriceBreak, type AiPrice, type PriceHistory, type SiteSettings, type TermInput,
 } from '@quotehound/shared';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { api, attempt, can } from '../api';
 import { BUYER } from '../content';
-import ChangeList from '../components/ChangeList.vue';
+import EventDetails from '../components/EventDetails.vue';
 import ProductSelect, { type ProductHit } from '../components/ProductSelect.vue';
 import { ACTOR, currencies, EVENT, incoterms, INVOICE, PAYMENT, QUOTE, STAGE, time, trim } from '../labels';
 import { colon, explain, lang, tr } from '../i18n';
@@ -263,7 +263,7 @@ onBeforeRouteLeave(async () => {
     <section class="panel">
       <el-descriptions :column="3" size="small">
         <el-descriptions-item :label="tr('邮箱')"><a :href="`mailto:${quote.buyer.email}`">{{ quote.buyer.email }}</a></el-descriptions-item>
-        <el-descriptions-item :label="tr('公司')">{{ quote.buyer.company || '—' }}</el-descriptions-item>
+        <el-descriptions-item :label="tr('公司')">{{ quote.buyer.company || '—' }} <router-link :to="{ path: '/customers/view', query: { email: quote.buyer.account ?? quote.buyer.email } }">{{ tr('客户动态') }}</router-link></el-descriptions-item>
         <el-descriptions-item :label="tr('联系人')">{{ quote.buyer.name || '—' }}</el-descriptions-item>
         <el-descriptions-item :label="tr('国家/地区')">{{ quote.buyer.country || '—' }}</el-descriptions-item>
         <el-descriptions-item :label="tr('电话')">{{ quote.buyer.phone || '—' }}</el-descriptions-item>
@@ -405,10 +405,7 @@ onBeforeRouteLeave(async () => {
         <h2>{{ tr('记录') }}</h2>
         <div v-for="e in [...quote.events].reverse()" :key="e.id" style="margin-bottom: 8px; font-size: 13px">
           <span class="muted">{{ time(e.createdAt) }}</span> {{ e.admin ?? ACTOR[e.actor] }} {{ EVENT[e.type] ?? e.type }}
-          <span class="muted">{{ [STAGE[String(e.data?.stage)]?.[0], e.data?.number, e.data?.term, e.data?.amount ?? e.data?.total, e.data?.reason, e.data?.subject].filter(Boolean).join(' · ') }}</span>
-          <details v-if="e.data?.changes || e.data?.body"><summary class="muted" style="cursor: pointer">{{ e.data.body ? tr('查看内容') : tr('{0} 处改动', (e.data.changes as Change[]).length) }}</summary>
-            <p v-if="e.data.body" class="pre muted" style="margin: 4px 0">{{ e.data.body }}</p><ChangeList v-else :changes="(e.data.changes as Change[])" />
-          </details>
+          <EventDetails :data="e.data" />
         </div>
       </section>
     </div>
